@@ -11,7 +11,8 @@
     try { return JSON.parse(window.__adobe_cep__.getHostEnvironment()).appName; } catch (_) { return ""; }
   })();
   const APP = HOST === "AEFT" ? "aftereffects" : "premiere";
-  const APP_NAME = APP === "aftereffects" ? "After Effects" : "Premiere";
+  const APP_NAME = APP === "aftereffects" ? "After Effects" : "Premiere Pro";
+  const VERSION = "3.2.4";
 
   function tokenPath() {
     if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || "", "NoeVFXDownloader", "server", "panel_token.txt");
@@ -68,7 +69,7 @@
     busy = true;
     try {
       const p = await project();
-      await api("POST", "/adobe/hello", { app: APP, project: p.path, state: p.state });
+      await api("POST", "/adobe/hello", { app: APP, project: p.path, state: p.state, version: VERSION });
       const r = await api("GET", "/adobe/imports?app=" + APP);
       for (const it of (r.data && r.data.imports) || []) {
         const res = split(await jsx("nvfImport(" + JSON.stringify(it.files.join("\n")) + ", " + JSON.stringify(it.project || "") + ")"));
@@ -82,5 +83,5 @@
     }
   }
 
-  window.NVF = { APP, APP_NAME, api, jsx, project, tick, token, tokenPath };
+  window.NVF = { APP, APP_NAME, VERSION, api, jsx, project, tick, token, tokenPath };
 })();

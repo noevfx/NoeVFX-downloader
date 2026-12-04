@@ -7,7 +7,7 @@
 
 **Para navegadores Chromium:** Chrome, Edge, Brave, Opera e Vivaldi. Painéis Adobe na edição **for Editors**, para Windows e macOS. O Noe VFX Downloader também funciona no Linux.
 
-> **Versão:** 3.2.3. Baixe os pacotes oficiais em [Releases](https://github.com/noevfx/NoeVFX-downloader/releases). O repositório agora se chama `noevfx-downloader`; os pacotes agora se chamam NoeVFX-Downloader e NoeVFX-Downloader-for-Editors. Para migrar de qualquer versão anterior à 3.2.1, rode o instalador novo por cima uma vez.
+> **Versão:** 3.2.4. Baixe os pacotes oficiais em [Releases](https://github.com/noevfx/NoeVFX-downloader/releases). O repositório agora se chama `noevfx-downloader`; os pacotes agora se chamam NoeVFX-Downloader e NoeVFX-Downloader-for-Editors. Para migrar de qualquer versão anterior à 3.2.1, rode o instalador novo por cima uma vez.
 
 ## Você encontra. O projeto recebe.
 

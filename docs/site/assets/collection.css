@@ -1,10 +1,797 @@
-.collection{--cbg:#111319;--ccard:#1b1f29;--cline:#303747;--ctext:#f1f4fa;--cmuted:#a4afc4;--cblue:#0067ff;color:var(--ctext);font:13px/1.5 "Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:14px;min-width:0}
-.collection *{box-sizing:border-box}.collection h2{font-size:23px;letter-spacing:-.5px;margin:0 0 5px}.collection p{margin:0;color:var(--cmuted)}.collection .c-muted,.collection .c-label{font-size:12px;color:var(--cmuted)}.collection .c-label{display:flex;flex-direction:column;gap:6px}.collection button,.collection select,.collection textarea{font:inherit}.collection button{cursor:pointer;min-height:36px}.collection button:disabled{opacity:.45;cursor:default}.collection :focus-visible{outline:2px solid #91b9ff;outline-offset:2px}.collection textarea,.collection select{width:100%;padding:10px;border:1px solid var(--cline);border-radius:7px;background:var(--ccard);color:var(--ctext)}.collection textarea{resize:vertical;min-height:64px;max-height:180px}.collection .c-secondary{border:1px solid var(--cline);background:var(--ccard);color:var(--ctext);padding:7px 11px;border-radius:7px}.collection .c-link{border:0;background:none;color:#93beff;padding:4px 0}.collection .c-input-actions,.collection .c-selection-head,.collection .c-selection-tools,.collection .c-run-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.collection .c-settings{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:end}.collection .c-settings>div>.c-label{margin-bottom:6px}.collection .c-segment{display:flex;background:var(--ccard);border:1px solid var(--cline);border-radius:7px;padding:3px;gap:3px}.collection .c-segment button{border:0;border-radius:4px;flex:1;padding:5px 8px;background:none;color:var(--ctext)}.collection .c-segment button[aria-pressed=true]{background:var(--cblue);color:#fff}.collection .c-sources{display:flex;flex-direction:column;gap:5px}.collection .c-source{background:#182740;border:1px solid #2d466d;border-radius:6px;padding:5px 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px}.collection .c-source>span{flex:1;word-break:break-all}.collection .c-source>button:not(.c-link){color:var(--cmuted);background:none;border:0;padding:0 5px;min-width:28px}.collection .c-selection-tools{border-bottom:1px solid var(--cline);padding:3px 0 7px}.collection .c-selection-tools label{display:flex;align-items:center;gap:7px}.collection input[type=checkbox]{accent-color:var(--cblue);width:16px;height:16px;flex:none}.collection .c-entry{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #252b35;cursor:pointer}.collection .c-entry-copy{display:flex;flex-direction:column;min-width:0;gap:3px}.collection .c-entry-copy b{font-size:13px;font-weight:600;word-break:break-word}.collection .c-entry-copy small{color:var(--cmuted);font-size:11px;word-break:break-all}.collection .c-number{width:34px;min-width:34px;height:30px;border-radius:4px;background:linear-gradient(135deg,#203b60,#3b3650);display:grid;place-items:center;font-size:11px;color:#bcd0ed}.collection .c-unavailable{opacity:.5}.collection .c-go{width:100%;padding:12px;border:0;border-radius:8px;background:var(--cblue);color:#fff;font-weight:600}.collection .c-message{font-size:12px;color:#b4d4ff;word-break:break-word}.collection .c-error{color:#ffb4b4}.collection .c-result{display:flex;flex-direction:column;gap:4px;padding:10px;background:var(--ccard);border:1px solid var(--cline);border-radius:7px;margin-bottom:6px}.collection .c-result b{font-size:12px;font-weight:500;word-break:break-all}.collection .c-result span{font-size:12px}.collection [hidden]{display:none!important}@media(max-width:480px){.collection .c-settings{grid-template-columns:1fr}.collection .c-number{display:none}}
+/* ==========================================================================
+   Noe VFX Downloader — Links e playlists (navegador + painel CEP Adobe)
+   Família visual azul-escura .Labs: cores sólidas, sem color-mix(),
+   sem ::after para conteúdo essencial e rolagem escura fina.
+   ========================================================================== */
 
-/* Listas longas mantêm os controles e a confirmação próximos. */
-.collection .c-entries{max-height:420px;overflow-y:auto;overscroll-behavior:contain}.collection .c-sources{max-height:150px;overflow-y:auto}
+.collection {
+  --c-bg:        #16161b;
+  --c-card:      #1e1e26;
+  --c-sunk:      #101014;
+  --c-tile:      #262632;
+  --c-tile-hi:   #2f2f3d;
+  --c-line:      #2b2b36;
+  --c-line-hi:   #3a3a4a;
+  --c-txt:       #dcdce2;
+  --c-dim:       #9a9aa6;
+  --c-faint:     #6d6d78;
+  --c-accent:    #5b8cff;
+  --c-accent-hi: #7ba3ff;
+  --c-accent-dn: #4a76e8;
+  --c-accent-bg: #1b2a52;
+  --c-ok:        #3fce7c;
+  --c-warn:      #f5b53f;
+  --c-err:       #f2545b;
 
-.collection .c-review{min-width:0}.collection .c-review>summary{display:none}.collection .c-review-body{display:flex;flex-direction:column;gap:10px}.collection .c-sources:empty{display:none}.collection .c-view-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--cmuted);font-size:11px}.collection .c-view-bar button{min-height:28px;padding:4px 9px;font-size:11px}
-.collection.c-compact{gap:8px;font-size:12px}.collection.c-compact .c-intro,.collection.c-compact [data-c=destInfo],.collection.c-compact [data-c=compatRow]{display:none}.collection.c-compact .c-settings{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.collection.c-compact textarea{min-height:56px;padding:8px}.collection.c-compact select{padding:8px 4px;min-width:0}.collection.c-compact .c-segment button{padding:4px;min-height:30px}.collection.c-compact .c-input-actions{gap:4px;font-size:11px}.collection.c-compact .c-input-actions .c-muted{font-size:10px}.collection.c-compact [data-c=add]{font-size:11px;min-height:28px;padding:3px 7px}.collection.c-compact .c-review{border:1px solid var(--cline);border-radius:7px}.collection.c-compact .c-review>summary{display:list-item;padding:8px;cursor:pointer;color:#a9caff;font-size:12px}.collection.c-compact .c-review-body{padding:0 8px 8px;gap:7px}.collection.c-compact .c-entries{max-height:180px}.collection.c-compact .c-sources{max-height:75px}.collection.c-compact .c-entry{padding:7px 0}.collection.c-compact .c-go{padding:9px;font-size:12px}.collection.c-compact .c-message:empty{display:none}.collection.c-adobe:not(.c-has-progress) .c-run-head,.collection.c-adobe:not(.c-has-progress) .c-progress{display:none}.collection.c-compact .c-progress{max-height:170px;overflow-y:auto}.collection.c-compact .c-result{padding:7px}
-.collection.c-compact [data-c=audioHint]{display:none}.collection.c-compact [data-c=add]:disabled{display:none}
-.collection.c-compact .c-message{order:5}.collection.c-compact .c-go{order:6}.collection.c-compact .c-review{order:8}.collection.c-compact .c-run-head{order:9}.collection.c-compact .c-progress{order:10}
+  color: var(--c-txt);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.collection *,
+.collection *::before,
+.collection *::after {
+  box-sizing: border-box;
+}
+
+.collection > * {
+  margin-bottom: 10px;
+}
+.collection > *:last-child {
+  margin-bottom: 0;
+}
+
+.collection [hidden] {
+  display: none !important;
+}
+
+.collection button,
+.collection select,
+.collection textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.collection button {
+  cursor: pointer;
+}
+
+.collection button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.collection :focus-visible {
+  outline: 2px solid var(--c-accent-hi);
+  outline-offset: 2px;
+}
+
+/* ---------- rolagem escura e fina ---------- */
+.collection ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+.collection ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.collection ::-webkit-scrollbar-thumb {
+  background-color: #31313d;
+  border-radius: 4px;
+}
+.collection ::-webkit-scrollbar-thumb:hover {
+  background-color: #3f3f4d;
+}
+
+/* ---------- barra de modo (painel Adobe) ---------- */
+.collection .c-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--c-faint);
+  font-size: 11px;
+}
+
+.collection .c-view-tag {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-dim);
+}
+
+/* ---------- introdução (janela do navegador) ---------- */
+.collection .c-intro h2 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0 0 4px;
+  color: var(--c-txt);
+}
+
+.collection .c-intro p {
+  margin: 0;
+  color: var(--c-dim);
+  font-size: 12.5px;
+}
+
+.collection.c-adobe .c-intro {
+  display: none;
+}
+
+/* ---------- cartões ---------- */
+.collection .c-card {
+  background-color: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.collection .c-card > * {
+  margin-bottom: 9px;
+}
+.collection .c-card > *:last-child {
+  margin-bottom: 0;
+}
+
+.collection .c-sec-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c-accent-hi);
+  display: block;
+}
+
+.collection .c-muted {
+  font-size: 11.5px;
+  color: var(--c-dim);
+}
+
+.collection .c-faint {
+  font-size: 11px;
+  color: var(--c-faint);
+}
+
+.collection .c-label {
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--c-dim);
+}
+
+.collection .c-label > span {
+  margin-bottom: 5px;
+}
+
+/* ---------- campos afundados (#101014) ---------- */
+.collection textarea,
+.collection select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 7px;
+  background-color: var(--c-sunk);
+  color: var(--c-txt);
+  outline: none;
+}
+
+.collection textarea:hover,
+.collection select:hover {
+  border-color: var(--c-line-hi);
+}
+
+.collection textarea:focus,
+.collection select:focus {
+  border-color: var(--c-accent);
+}
+
+.collection textarea::placeholder {
+  color: var(--c-faint);
+}
+
+.collection textarea {
+  resize: vertical;
+  min-height: 62px;
+  max-height: 180px;
+  line-height: 1.45;
+}
+
+/* ---------- botões secundários e links ---------- */
+.collection .c-secondary {
+  border: 1px solid var(--c-line);
+  background-color: var(--c-tile);
+  color: var(--c-txt);
+  padding: 6px 11px;
+  min-height: 30px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.collection .c-secondary:hover:not(:disabled) {
+  background-color: var(--c-tile-hi);
+  border-color: var(--c-line-hi);
+}
+
+.collection .c-secondary:active:not(:disabled) {
+  background-color: var(--c-sunk);
+}
+
+.collection .c-link {
+  border: 0;
+  background: none;
+  color: var(--c-accent-hi);
+  padding: 3px 4px;
+  min-height: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.collection .c-link:hover:not(:disabled) {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
+/* ---------- linhas de cabeçalho ---------- */
+.collection .c-input-actions,
+.collection .c-selection-head,
+.collection .c-selection-tools,
+.collection .c-run-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.collection .c-input-actions > *,
+.collection .c-selection-head > *,
+.collection .c-selection-tools > *,
+.collection .c-run-head > * {
+  margin-right: 8px;
+}
+.collection .c-input-actions > *:last-child,
+.collection .c-selection-head > *:last-child,
+.collection .c-selection-tools > *:last-child,
+.collection .c-run-head > *:last-child {
+  margin-right: 0;
+}
+
+/* ---------- chave segmentada e formato ---------- */
+.collection .c-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: end;
+}
+
+.collection .c-segment {
+  display: flex;
+  background-color: var(--c-sunk);
+  border: 1px solid var(--c-line);
+  border-radius: 7px;
+  padding: 3px;
+}
+
+.collection .c-segment button {
+  border: 0;
+  border-radius: 5px;
+  flex: 1;
+  min-height: 28px;
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--c-dim);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.collection .c-segment button:hover {
+  color: var(--c-txt);
+}
+
+.collection .c-segment button[aria-pressed="true"] {
+  background-color: var(--c-accent);
+  color: #ffffff;
+}
+
+/* ---------- checkbox em SVG inline ---------- */
+.collection .c-check-wrap {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+}
+
+.collection .c-check-wrap input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+
+.collection .c-cb {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  margin-right: 8px;
+  border: 1px solid var(--c-line-hi);
+  border-radius: 4px;
+  background-color: var(--c-sunk);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.collection .c-cb svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.collection .c-cb .c-cb-dash {
+  display: none;
+}
+
+.collection .c-check-wrap:hover .c-cb {
+  border-color: var(--c-dim);
+}
+
+.collection .c-check-wrap input[type="checkbox"]:checked + .c-cb {
+  border-color: var(--c-accent);
+  background-color: var(--c-accent);
+}
+.collection .c-check-wrap input[type="checkbox"]:checked + .c-cb .c-cb-check {
+  stroke: #ffffff;
+}
+
+.collection .c-check-wrap input[type="checkbox"]:indeterminate + .c-cb {
+  border-color: var(--c-accent);
+  background-color: var(--c-accent-bg);
+}
+.collection .c-check-wrap input[type="checkbox"]:indeterminate + .c-cb .c-cb-dash {
+  display: block;
+  stroke: var(--c-accent-hi);
+}
+
+.collection .c-check-wrap input[type="checkbox"]:disabled + .c-cb {
+  opacity: 0.45;
+}
+
+.collection .c-check-wrap input[type="checkbox"]:focus-visible + .c-cb {
+  outline: 2px solid var(--c-accent-hi);
+  outline-offset: 2px;
+}
+
+/* ---------- revisão e seleção de itens ---------- */
+.collection .c-review {
+  background-color: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.collection .c-review > summary {
+  display: none;
+  list-style: none;
+}
+.collection .c-review > summary::-webkit-details-marker {
+  display: none;
+}
+
+.collection .c-review-caret {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  margin-right: 6px;
+  flex: 0 0 12px;
+  transition: transform 160ms ease;
+}
+
+.collection .c-review[open] .c-review-caret {
+  transform: rotate(90deg);
+}
+
+.collection .c-review-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.collection .c-review-body > * {
+  margin-bottom: 8px;
+}
+.collection .c-review-body > *:last-child {
+  margin-bottom: 0;
+}
+
+.collection .c-sources {
+  display: flex;
+  flex-direction: column;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.collection .c-sources:empty {
+  display: none;
+}
+
+.collection .c-source {
+  background-color: var(--c-accent-bg);
+  border: 1px solid var(--c-line-hi);
+  border-radius: 6px;
+  padding: 5px 8px;
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.collection .c-source:last-child {
+  margin-bottom: 0;
+}
+
+.collection .c-source > span {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+  color: var(--c-txt);
+  margin-right: 6px;
+}
+
+.collection .c-source-rm {
+  color: var(--c-dim);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0 5px;
+  min-height: 22px;
+  min-width: 22px;
+  font-weight: 700;
+}
+.collection .c-source-rm:hover {
+  color: var(--c-err);
+  border-color: var(--c-line-hi);
+  background-color: var(--c-sunk);
+}
+
+.collection .c-selection-tools {
+  border-bottom: 1px solid var(--c-line);
+  padding: 2px 0 8px;
+}
+
+.collection .c-entries {
+  max-height: 380px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.collection .c-entries:empty {
+  display: none;
+}
+
+.collection .c-entry {
+  display: flex;
+  align-items: center;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--c-line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.collection .c-entry:last-child {
+  border-bottom: 0;
+}
+.collection .c-entry:hover {
+  background-color: var(--c-tile);
+}
+
+.collection .c-number {
+  width: 28px;
+  min-width: 28px;
+  height: 24px;
+  border-radius: 5px;
+  background-color: var(--c-sunk);
+  border: 1px solid var(--c-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--c-dim);
+  margin-right: 9px;
+}
+
+.collection .c-entry input[type="checkbox"]:checked ~ .c-number {
+  background-color: var(--c-accent-bg);
+  border-color: var(--c-accent);
+  color: var(--c-accent-hi);
+}
+
+.collection .c-entry-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.collection .c-entry-copy b {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c-txt);
+  word-break: break-word;
+}
+
+.collection .c-entry-copy small {
+  color: var(--c-faint);
+  font-size: 10.5px;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+.collection .c-unavailable {
+  opacity: 0.45;
+  cursor: default;
+}
+.collection .c-unavailable:hover {
+  background-color: transparent;
+}
+
+/* ---------- ação principal e mensagens ---------- */
+.collection .c-go {
+  width: 100%;
+  min-height: 38px;
+  padding: 9px 12px;
+  border: 1px solid var(--c-accent);
+  border-radius: 8px;
+  background-color: var(--c-accent);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.collection .c-go:hover:not(:disabled) {
+  background-color: var(--c-accent-hi);
+  border-color: var(--c-accent-hi);
+}
+
+.collection .c-go:active:not(:disabled) {
+  background-color: var(--c-accent-dn);
+  border-color: var(--c-accent-dn);
+}
+
+.collection .c-go:disabled {
+  background-color: var(--c-tile);
+  border-color: var(--c-line);
+  color: var(--c-faint);
+  opacity: 1;
+}
+
+.collection .c-message {
+  font-size: 11.5px;
+  color: var(--c-accent-hi);
+  background-color: var(--c-accent-bg);
+  border: 1px solid var(--c-line-hi);
+  border-radius: 7px;
+  padding: 7px 10px;
+  word-break: break-word;
+}
+.collection .c-message:empty {
+  display: none;
+}
+.collection .c-message.c-error {
+  color: var(--c-err);
+  background-color: var(--c-sunk);
+  border-color: rgba(242, 84, 91, 0.45);
+}
+
+/* ---------- andamento ---------- */
+.collection .c-run-card {
+  background-color: var(--c-card);
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.collection .c-progress {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+}
+.collection .c-progress:empty {
+  margin-top: 0;
+}
+
+.collection .c-result {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  background-color: var(--c-sunk);
+  border: 1px solid var(--c-line);
+  border-left: 3px solid var(--c-warn);
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+.collection .c-result:last-child {
+  margin-bottom: 0;
+}
+
+.collection .c-result.c-ok {
+  border-left-color: var(--c-ok);
+}
+.collection .c-result.c-ok span {
+  color: var(--c-ok);
+}
+
+.collection .c-result.c-error {
+  border-left-color: var(--c-err);
+}
+.collection .c-result.c-error span {
+  color: var(--c-err);
+}
+
+.collection .c-result b {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--c-txt);
+  word-break: break-word;
+}
+
+.collection .c-result span {
+  font-size: 11px;
+  color: var(--c-dim);
+  margin-top: 2px;
+}
+
+.collection.c-adobe:not(.c-has-progress) .c-run-card {
+  display: none;
+}
+
+/* ---------- modo compacto (painel Adobe) ---------- */
+.collection.c-compact {
+  font-size: 11.5px;
+}
+
+.collection.c-compact > * {
+  margin-bottom: 8px;
+}
+.collection.c-compact > *:last-child {
+  margin-bottom: 0;
+}
+
+.collection.c-compact .c-card {
+  padding: 9px 10px;
+}
+
+.collection.c-compact .c-card > * {
+  margin-bottom: 7px;
+}
+.collection.c-compact .c-card > *:last-child {
+  margin-bottom: 0;
+}
+
+.collection.c-compact .c-intro,
+.collection.c-compact [data-c="destInfo"],
+.collection.c-compact [data-c="compatRow"],
+.collection.c-compact [data-c="audioHint"] {
+  display: none;
+}
+
+.collection.c-compact .c-settings {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.collection.c-compact textarea {
+  min-height: 52px;
+  padding: 7px 8px;
+}
+
+.collection.c-compact select {
+  padding: 6px 6px;
+  min-width: 0;
+}
+
+.collection.c-compact .c-segment button {
+  padding: 3px 5px;
+  min-height: 25px;
+  font-size: 11px;
+}
+
+.collection.c-compact .c-view-bar button {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+}
+
+.collection.c-compact .c-input-actions {
+  font-size: 10.5px;
+}
+.collection.c-compact .c-input-actions .c-muted {
+  font-size: 10px;
+}
+.collection.c-compact [data-c="add"] {
+  font-size: 10.5px;
+  min-height: 26px;
+  padding: 3px 8px;
+}
+.collection.c-compact [data-c="add"]:disabled {
+  display: none;
+}
+
+.collection.c-compact .c-review > summary {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--c-accent-hi);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.collection.c-compact .c-review-body {
+  padding: 0 10px 10px;
+}
+
+.collection.c-compact .c-entries {
+  max-height: 175px;
+}
+
+.collection.c-compact .c-sources {
+  max-height: 75px;
+}
+
+.collection.c-compact .c-entry {
+  padding: 6px 4px;
+}
+
+.collection.c-compact .c-go {
+  min-height: 34px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.collection.c-compact .c-progress {
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.collection.c-compact .c-result {
+  padding: 6px 8px;
+}
+
+.collection.c-compact .c-message {
+  order: 5;
+}
+.collection.c-compact .c-go {
+  order: 6;
+}
+.collection.c-compact .c-review {
+  order: 8;
+}
+.collection.c-compact .c-run-card {
+  order: 9;
+}
+
+@media (max-width: 480px) {
+  .collection:not(.c-compact) .c-settings {
+    grid-template-columns: 1fr;
+  }
+  .collection .c-number {
+    display: none;
+  }
+}

@@ -281,10 +281,11 @@
     }
     .toast .j-note.on { display:flex; align-items:center; }
     .fab:focus-visible, .panel button:focus-visible { outline: 2px solid #7fb0ff; outline-offset: 2px; }
-  body{margin:0;background:#10131b;font-family:Segoe UI,Arial,sans-serif}.panel{position:relative!important;left:auto!important;top:auto!important;margin:20px auto;max-height:none;visibility:visible;opacity:1;scale:1}.panel button{cursor:default}</style><body><div class="panel is-open" id="download-panel" role="dialog" aria-label="Noe VFX Downloader" style="left: 56px; top: 30px;">
+  body{margin:0;background:#10131b;font-family:Segoe UI,Arial,sans-serif}.panel{position:relative!important;left:auto!important;top:auto!important;margin:20px auto;max-height:none;visibility:visible;opacity:1;scale:1}.panel button{cursor:default}/* Menu na ilustração estreita */@media(max-width:360px){.sample .panel{width:calc(100% - 16px)}}
+</style><body><div class="panel is-open" id="download-panel" role="dialog" aria-label="Noe VFX Downloader">
       <div class="head">
         <svg viewBox="0 0 722.36 722.36" width="20" height="20" aria-hidden="true">
-    <rect fill="#0066FF" width="722.36" height="722.36" rx="102.3" ry="102.3"></rect>
+    <rect fill="#5b8cff" width="722.36" height="722.36" rx="102.3" ry="102.3"></rect>
     <path fill="#FFFFFF" d="M550.64,561.37H168.59c-4.19,0-7.59-3.4-7.59-7.59V171.73l389.63,389.63ZM553.77,161H171.72l389.63,389.63V168.58c0-4.17-3.39-7.59-7.59-7.59Z"></path>
   </svg>
         <b>Salvar vídeo</b>
@@ -292,26 +293,22 @@
         <button type="button" class="x" data-x="" aria-label="Cancelar" title="Cancelar">✕</button>
       </div>
       <div class="dest">
-        <span>📁</span>
+        <svg class="dest-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
         <span class="path" title="D:/Downloads">Downloads</span>
         <button type="button" class="change">trocar</button>
       </div>
-      <label style="display:block;font-size:11px;color:#a4afc4;margin-bottom:8px">Qualidade do vídeo<select data-quality="" style="display:block;width:100%;margin-top:5px;padding:8px;border:1px solid #303747;border-radius:7px;background:#1b1f29;color:#f1f4fa;font:inherit"><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></label>
-      <div class="grid">
-        <button type="button" class="opt main" data-q="selected">
-          Baixar na pasta padrão
-        </button>
-        <button type="button" class="opt audio-choice" data-audio="">Escolher formato de áudio…</button>
-      </div>
+
+      <label class="q-lbl">Qualidade do vídeo<select class="q-sel" data-quality><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></label>
+      <div class="grid"><button type="button" class="opt main" data-q="selected">Baixar na pasta padrão</button><button type="button" class="opt audio-choice" data-audio>Escolher formato de áudio…</button></div>
       <div class="send-h">Enviar para o projeto</div><div class="send">
         <button type="button" class="pr" data-target="premiere" title="Salva na pasta _Noe VFX Downloader do projeto aberto no programa (um nível acima da pasta Premiere/AE), já em H.264. O programa precisa estar aberto com o projeto salvo."><b>Pr</b><span>Premiere</span></button>
         <button type="button" class="ae" data-target="aftereffects" title="Salva na pasta _Noe VFX Downloader do projeto aberto no programa (um nível acima da pasta Premiere/AE), já em H.264. O programa precisa estar aberto com o projeto salvo."><b>Ae</b><span>After Effects</span></button>
       </div>
 
-      <div class="all"><button type="button" class="page-btn all-btn">Escolher vídeos desta página…</button></div>
+      <div class="all"><button type="button" class="all-btn" data-playlist-demo>Ver playlist deste vídeo…</button></div><div class="all"><button type="button" class="page-btn all-btn">Escolher vídeos desta página…</button></div>
       <label class="compat" title="Salva MP4 com vídeo H.264 e áudio AAC, que abrem no Premiere e em outros editores. Se o vídeo só existir em AV1/VP9, é convertido depois do download."><input type="checkbox" data-compat=""><span>Converter para H.264 (Premiere)</span></label>
       <div class="foot">
         <span class="hint">Arraste o ícone para mover</span>
         <button type="button" class="tgl " data-toggle="">ÍCONE ON</button>
       </div>
-    </div><script src="demo-size.js"></script></body></html>
+    </div><script src="video-demo.js"></script><script src="demo-size.js"></script></body></html>

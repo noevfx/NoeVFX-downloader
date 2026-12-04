@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Service Worker v3.2.3  (noevfx.com)
+   Noe VFX Downloader — Service Worker v3.2.4  (noevfx.com)
    - Detecção persistente (sobrevive à suspensão do service worker)
    - Detecta por extensão de arquivo E pelo tipo do conteúdo (Content-Type)
    - Badge vermelho com número branco = vídeos encontrados na aba
@@ -28,6 +28,7 @@ const DEFAULT_CONFIG = {
   use_cookies: true,
   organize_by_site: false,
   fab_enabled: true,           // ícone flutuante sobre os vídeos
+  browser_history: true,       // registra na bandeja de downloads do navegador
   onboarded: false
 };
 
@@ -35,8 +36,9 @@ const IGNORE_RE = /\/range\/prot\/|[?&](bytestart|byteend)=|\/drm\/(cenc|widevin
 
 const MEDIA_EXT_RE = /\.(m3u8|mpd|mp4|webm|m4v|mov|m4a|mkv|flv|ogv)(\?|#|$)/i;
 
-// vídeo/áudio/manifesto reconhecido pelo cabeçalho Content-Type (URLs sem extensão)
-const CT_RE = /^(video\/|audio\/(mp4|mpeg|aac|ogg|webm|x-m4a)|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i;
+// vídeo/áudio/manifesto reconhecido pelo cabeçalho Content-Type (URLs sem extensão, inclusive via fetch/XHR)
+// Ignora video/mp2t isolado para não listar centenas de pedaços .ts de HLS.
+const CT_RE = /^(video\/(?!mp2t\b)|audio\/(mp4|mpeg|aac|ogg|webm|wav|x-wav|flac|x-m4a)|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i;
 // o YouTube é baixado pela URL da página (yt-dlp); pedaços de "videoplayback" não servem
 const SKIP_CT_HOST_RE = /(^|\.)(googlevideo\.com|youtube\.com|ytimg\.com|cdninstagram\.com|fbcdn\.net|tiktokcdn(-us|-eu)?\.com|tiktokv\.com|tiktok\.com|byteoversea\.com|ibytedtos\.com|ttwstatic\.com|tiktokw\.us|ibyteimg\.com|twimg\.com|pinimg\.com)$/i;
 // Instagram/Facebook: o vídeo vem em pedaços (video-only/audio-only, bytestart/byteend) que não tocam sozinhos.
@@ -341,7 +343,7 @@ function addStream(tabId, url, kind, extra) {
   // miniatura da página fica UMA vez por aba (THUMB); o item só guarda a sua se for diferente
   if (extra && extra.thumb && extra.thumb !== THUMB.get(tabId)) item.thumb = extra.thumb;
   list.unshift(item);
-  if (/\.m3u8(\?|#|$)/i.test(url)) inspectHls(tabId, url);
+  if (/\.m3u8(\?|#|$)/i.test(url) || item.kind === "HLS") inspectHls(tabId, url);
   if (list.length > MAX_STREAMS) list.length = MAX_STREAMS;
   scheduleFlush(tabId);
   scheduleBadge(tabId);
@@ -384,7 +386,7 @@ chrome.webRequest.onBeforeRequest.addListener(
   { urls: ["*://*/*.m3u8*", "*://*/*.mpd*", "*://*/*.mp4*", "*://*/*.webm*", "*://*/*.m4v*", "*://*/*.mov*", "*://*/*.m4a*", "*://*/*.mkv*", "*://*/*.flv*"] }
 );
 
-// 2) <video src> / áudio SEM extensão na URL: reconhece pelo Content-Type da resposta
+// 2) <video src>, fetch/XHR ou manifesto SEM extensão na URL: reconhece pelo Content-Type da resposta
 chrome.webRequest.onHeadersReceived.addListener(
   (d) => {
     if (d.tabId < 0 || (d.statusCode !== 200 && d.statusCode !== 206)) return;
@@ -396,7 +398,7 @@ chrome.webRequest.onHeadersReceived.addListener(
     try { if (SKIP_CT_HOST_RE.test(new URL(d.url).hostname)) return; } catch (_) { return; }
     addStream(d.tabId, d.url, kindFromContentType(ct), { ct: 1, ref: refFrom(d) });
   },
-  { urls: ["<all_urls>"], types: ["media"] },
+  { urls: ["<all_urls>"], types: ["media", "xmlhttprequest"] },
   ["responseHeaders"]
 );
 
@@ -464,6 +466,7 @@ function sanitizePatch(patch, fromExtPage) {
   const out = {};
   if (typeof patch.fab_enabled === "boolean") out.fab_enabled = patch.fab_enabled;
   if (typeof patch.compat_h264 === "boolean") out.compat_h264 = patch.compat_h264;      // checkbox "H.264 (Premiere)" do painel do vídeo
+  if (typeof patch.browser_history === "boolean") out.browser_history = patch.browser_history;
   return out;
 }
 
@@ -516,6 +519,114 @@ async function cookieTxt(urls) {
   return lines.length > 1 ? lines.join("\n") + "\n" : "";
 }
 
+/* --------------------------------------------- bandeja do navegador ------ */
+const HANDED_OFF = new Set();
+const WATCHED_JOBS = new Set();
+const WATCHED_BATCHES = new Set();
+let trayTimer = null;
+
+function pickBestMediaStream(list, pageUrl) {
+  if (!Array.isArray(list) || !list.length) return "";
+  const rank = (x) => (x.hlsMaster ? 7 : x.kind === "HLS" ? 6 : x.kind === "DASH" ? 5 : x.kind === "MP4" ? 4 : x.kind === "WebM" || x.kind === "HTML5" || x.kind === "Rede" ? 3 : x.kind === "Embed" ? 2 : 1);
+  const cands = list.filter((x) => x && isHttp(x.url) && x.url !== pageUrl && !x.pg);
+  if (!cands.length) return "";
+  cands.sort((a, b) => ((b.pri || 0) - (a.pri || 0)) || (rank(b) - rank(a)));
+  return cands[0].url;
+}
+
+async function handoffJobToTray(jobId) {
+  const id = String(jobId || "");
+  if (!id || HANDED_OFF.has(id)) return;
+  HANDED_OFF.add(id);
+  if (HANDED_OFF.size > 400) HANDED_OFF.delete(HANDED_OFF.values().next().value);
+  if (!chrome.downloads || typeof chrome.downloads.download !== "function") return;
+  const cfg = await getConfig();
+  if (cfg && cfg.browser_history === false) return;
+  const r = await fetchJson(SERVER + "/handoff", {
+    method: "POST",
+    headers: HDRS,
+    body: JSON.stringify({ job_id: id })
+  }, 10000);
+  if (!r.ok || !r.data || !Array.isArray(r.data.items)) return;
+  for (const it of r.data.items) {
+    if (!it || !isHttp(it.url)) continue;
+    try {
+      await chrome.downloads.download({
+        url: it.url,
+        filename: String(it.filename || "NoeVFX/video.mp4").replace(/^\/+/, ""),
+        conflictAction: "uniquify",
+        saveAs: false
+      });
+    } catch (_) {
+      if (it.token) {
+        fetchJson(SERVER + "/handoff/restore", {
+          method: "POST",
+          headers: HDRS,
+          body: JSON.stringify({ token: it.token })
+        }, 5000).catch(() => {});
+      }
+    }
+  }
+}
+
+function inspectJobsForTray(jobs) {
+  if (!Array.isArray(jobs)) return;
+  for (const j of jobs) {
+    if (!j || !j.id) continue;
+    if (j.status === "done" && !j.import_app) {
+      WATCHED_JOBS.delete(j.id);
+      handoffJobToTray(j.id);
+    } else if (j.status === "error" || j.status === "canceled") {
+      WATCHED_JOBS.delete(j.id);
+    }
+  }
+}
+
+function ensureTrayPoll() {
+  if (trayTimer) return;
+  trayTimer = setInterval(async () => {
+    if (!WATCHED_JOBS.size && !WATCHED_BATCHES.size) {
+      clearInterval(trayTimer);
+      trayTimer = null;
+      return;
+    }
+    if (WATCHED_JOBS.size) {
+      const r = await fetchJson(SERVER + "/jobs", { headers: HDRS }, 5000);
+      if (r.ok && r.data && Array.isArray(r.data.jobs)) {
+        const known = new Set(r.data.jobs.map((j) => j.id));
+        inspectJobsForTray(r.data.jobs);
+        for (const jid of [...WATCHED_JOBS]) {
+          if (!known.has(jid)) {
+            const st = await fetchJson(SERVER + "/status?id=" + encodeURIComponent(jid), { headers: HDRS }, 4000);
+            if (!st.ok || !st.data) WATCHED_JOBS.delete(jid);
+            else inspectJobsForTray([st.data]);
+          }
+        }
+      }
+    }
+    for (const bid of [...WATCHED_BATCHES]) {
+      const br = await fetchJson(SERVER + "/batch?id=" + encodeURIComponent(bid), { headers: HDRS }, 5000);
+      if (!br.ok || !br.data) { WATCHED_BATCHES.delete(bid); continue; }
+      for (const it of br.data.items || []) {
+        if (it && it.job_id && it.status === "done" && !it.import_app) handoffJobToTray(it.job_id);
+      }
+      if (br.data.finished) WATCHED_BATCHES.delete(bid);
+    }
+  }, 1400);
+}
+
+function watchJobForTray(jobId) {
+  if (!jobId) return;
+  WATCHED_JOBS.add(String(jobId));
+  ensureTrayPoll();
+}
+
+function watchBatchForTray(batchId) {
+  if (!batchId) return;
+  WATCHED_BATCHES.add(String(batchId));
+  ensureTrayPoll();
+}
+
 /* -------------------------------------------------------------- downloads - */
 async function startDownload(payload, sender) {
   if (!payload || !isHttp(payload.url)) return { ok: false, error: "URL inválida" };
@@ -523,7 +634,7 @@ async function startDownload(payload, sender) {
   const tabId = sender && sender.tab ? sender.tab.id : undefined;
   const pageUrl = [payload.pageUrl, sender && sender.tab ? sender.tab.url : ""].find(isHttp) || "";
   const list = tabId != null ? listOf(tabId) : [];
-  const best = isHttp(payload.fallbackStream) ? payload.fallbackStream : (list[0] ? list[0].url : "");
+  const best = isHttp(payload.fallbackStream) ? payload.fallbackStream : pickBestMediaStream(list, pageUrl);
   const useCookies = payload.useCookies !== false && cfg.use_cookies !== false;
 
   const primItem = findItem(payload.url);
@@ -561,6 +672,7 @@ async function startDownload(payload, sender) {
   if (!r.ok || !r.data || !r.data.job_id) {
     return { ok: false, error: (r.data && r.data.error) || "Servidor local offline" };
   }
+  if (!body.target) watchJobForTray(r.data.job_id);
   return { ok: true, job_id: r.data.job_id, duplicate: !!r.data.duplicate, output_dir: r.data.output_dir || cfg.output_dir, project: r.data.project || "" };
 }
 
@@ -599,6 +711,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
         try {
           const r = await fetchJson(SERVER+path,{method,headers:HDRS,...(method==="POST"?{body:JSON.stringify(body)}:{})},path==="/inspect"?100000:20000);
+          if (r.ok && path === "/batch" && r.data && r.data.batch_id && !body.target) {
+            watchBatchForTray(r.data.batch_id);
+          }
           return {ok:r.ok,status:r.status,data:r.data};
         } catch (_) { return {ok:false,data:{error:"O app local não respondeu. Confira se está atualizado e em execução."}}; }
       }
@@ -649,9 +764,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             }
           });
 
-        // sempre prioriza o frame principal (iframes de anúncio respondem vazio)
+        // Pede ao frame principal E acorda todos os iframes (players embutidos publicam via DOM_MEDIA_FOUND)
         let res = await ask(0);
-        if (!res || !res.ok) res = await ask(null);
+        try {
+          chrome.tabs.sendMessage(tabId, { type: "RESCAN_ALL" }, () => { void chrome.runtime.lastError; });
+        } catch (_) {}
+        if (!res || !res.ok || !(res.items && res.items.length)) {
+          await new Promise((r) => setTimeout(r, 110));
+        }
 
         if (res && Array.isArray(res.items)) {
           if (res.thumb) setThumb(tabId, res.thumb, res.title);
@@ -786,6 +906,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case "STATUS": {
         try {
           const r = await fetchJson(SERVER + "/status?id=" + encodeURIComponent(String(msg.jobId || "")), { headers: HDRS }, 5000);
+          if (r.ok && r.data) inspectJobsForTray([r.data]);
           return { ok: r.ok, data: r.data };
         } catch (_) {
           return { ok: false };
@@ -795,6 +916,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case "JOBS": {
         try {
           const r = await fetchJson(SERVER + "/jobs", { headers: HDRS }, 5000);
+          if (r.ok && r.data && Array.isArray(r.data.jobs)) inspectJobsForTray(r.data.jobs);
           return { ok: r.ok, data: r.data };
         } catch (_) {
           return { ok: false };

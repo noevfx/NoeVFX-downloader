@@ -14,6 +14,7 @@ const useCookies = $("useCookies");
 const compatH264 = $("compatH264");
 const organize = $("organize");
 const fabEnabled = $("fabEnabled");
+const browserHistory = $("browserHistory");
 const extraArgs = $("extraArgs");
 const saveBtn = $("saveBtn");
 const saveStatus = $("saveStatus");
@@ -137,6 +138,7 @@ function fillForm(c) {
   compatH264.checked = c.compat_h264 === true;
   organize.checked = !!c.organize_by_site;
   fabEnabled.checked = c.fab_enabled !== false;
+  if (browserHistory) browserHistory.checked = c.browser_history !== false;
   extraArgs.value = c.extra_args || "";
   document.querySelectorAll('input[name="hover"]').forEach((el) => {
     const sel = el.value === (c.hover_action || "menu");
@@ -175,6 +177,7 @@ useCookies.addEventListener("change", markDirty);
 compatH264.addEventListener("change", markDirty);
 organize.addEventListener("change", markDirty);
 fabEnabled.addEventListener("change", markDirty);
+if (browserHistory) browserHistory.addEventListener("change", markDirty);
 extraArgs.addEventListener("input", markDirty);
 
 /* --------------------------------------------------------------- pasta ---- */
@@ -235,13 +238,14 @@ $("saveBtn").addEventListener("click", async () => {
     compat_h264: compatH264.checked,
     organize_by_site: organize.checked,
     fab_enabled: fabEnabled.checked,
+    browser_history: browserHistory ? browserHistory.checked : true,
     extra_args: extraArgs.value.trim(),
     onboarded: true
   };
 
   if (!patch.output_dir) {
     saveStatus.textContent = t("chooseFirst");
-    saveStatus.style.color = "#ef4444";
+    saveStatus.style.color = "#f2545b";
     return;
   }
 
@@ -253,12 +257,12 @@ $("saveBtn").addEventListener("click", async () => {
 
   if (!r || !r.ok) {
     saveStatus.textContent = t("saveErr", (r && r.error) || "offline");
-    saveStatus.style.color = "#ef4444";
+    saveStatus.style.color = "#f2545b";
     return;
   }
 
   saveStatus.textContent = t("savedOk", r.config.output_dir);
-  saveStatus.style.color = "#10b981";
+  saveStatus.style.color = "#3fce7c";
   welcome.classList.remove("show");
 
   const tabs = await chrome.tabs.query({});

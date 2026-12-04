@@ -739,6 +739,64 @@ class SiteRulesCase(unittest.TestCase):
         req = self.m.prepare_download({"url": "https://dms.licdn.com/playlist/vid/v2/ASSET1/hls-720p/FORMAT1/2/123", "linkedinManifest": self.linkedin_fixture()})
         self.assertIn("linkedin_info", req)
 
+    def test_handoff_bandeja_navegador_sem_duplicar_em_downloads(self):
+        from unittest.mock import patch
+        m = self.m
+        with tempfile.TemporaryDirectory() as d:
+            dl_root = Path(d) / "Downloads"
+            sub = dl_root / "Clips"
+            sub.mkdir(parents=True)
+            vid = sub / "referencia.mp4"
+            vid.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"x" * 64)
+            outside = Path(d) / "Projetos" / "referencia2.mp4"
+            outside.parent.mkdir(parents=True)
+            outside.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"y" * 64)
+            with patch.object(m, "_downloads_dir", return_value=dl_root), patch.object(m, "load_cfg", return_value={"browser_history": True}):
+                m.JOBS["jh1"] = {"id": "jh1", "status": "done", "all_files": [str(vid)]}
+                res = m.prepare_browser_handoff("jh1")
+                self.assertTrue(res["ok"])
+                self.assertEqual(len(res["items"]), 1)
+                self.assertEqual(res["items"][0]["filename"], "Clips/referencia.mp4")
+                self.assertFalse(vid.exists())
+                tok = res["items"][0]["token"]
+                self.assertTrue(Path(m.HANDOFFS[tok]["src"]).is_file())
+                self.assertTrue(m.restore_browser_handoff(tok))
+                self.assertTrue(vid.is_file())
+
+                m.JOBS["jh2"] = {"id": "jh2", "status": "done", "all_files": [str(outside)]}
+                res2 = m.prepare_browser_handoff("jh2")
+                self.assertTrue(res2["ok"])
+                self.assertEqual(len(res2["items"]), 1)
+                self.assertEqual(res2["items"][0]["filename"], "NoeVFX/referencia2.mp4")
+                self.assertTrue(outside.is_file())
+                m.HANDOFFS.pop(res2["items"][0]["token"], None)
+
+                m.JOBS["jh3"] = {"id": "jh3", "status": "done", "import_app": "premiere", "all_files": [str(outside)]}
+                self.assertFalse(m.prepare_browser_handoff("jh3")["ok"])
+                for k in ("jh1", "jh2", "jh3"):
+                    m.JOBS.pop(k, None)
+
+    def test_fallback_direto_http_em_site_simples(self):
+        import io
+        from unittest.mock import patch
+        m = self.m
+        payload = b"\x00\x00\x00\x18ftypmp42" + b"z" * 2048
+
+        class FakeResp(io.BytesIO):
+            headers = {"Content-Type": "video/mp4", "Content-Length": str(len(payload))}
+            def __enter__(self): return self
+            def __exit__(self, *a): self.close()
+
+        with tempfile.TemporaryDirectory() as d:
+            m.JOBS["jfb"] = {"id": "jfb", "status": "downloading", "progress": 0}
+            with patch.object(m, "url_open", side_effect=lambda *a, **k: FakeResp(payload)):
+                dst = m.direct_media_fallback("jfb", "https://site-simples.exemplo/midia/stream", Path(d),
+                                              "Aula de Cor", "https://site-simples.exemplo/", "", "", "best", "")
+            self.assertIsNotNone(dst)
+            self.assertTrue(dst.name.endswith(".mp4"))
+            self.assertEqual(dst.read_bytes(), payload)
+            m.JOBS.pop("jfb", None)
+
 
 if __name__ == "__main__":
     unittest.main()

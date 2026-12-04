@@ -1,2 +1,307 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Noe VFX Downloader for Editors</title><link rel="stylesheet" href="../browser/collection.css"><style>html,body{margin:0;background:#111319;color:#eef1f7;font:12px/1.5 "Segoe UI",system-ui,sans-serif}body{padding:12px}header{display:flex;align-items:center;gap:8px;margin-bottom:12px;font-size:14px}header span{color:#92bbff;font-size:10px;letter-spacing:.06em}.info{padding:9px;background:#1b1f29;border:1px solid #34425b;border-radius:7px;margin-bottom:16px;word-break:break-word}.info.ok{border-color:#306b4d}.info.warn{color:#f6d38b}footer{color:#a4afc4;margin-top:16px;font-size:11px}.collection h2{font-size:20px}.collection .c-intro p{font-size:12px}body.panel-compact{padding:8px}body.panel-compact header{margin-bottom:6px;font-size:12px}body.panel-compact .info{padding:6px;margin-bottom:8px;font-size:11px}body.panel-compact footer{margin-top:8px;font-size:10px}</style></head><body><header><b>Noe VFX</b><span>FOR EDITORS</span></header><div id="info" class="info">Verificando o projeto…</div><div id="collection"></div><footer id="app">App local: verificando…</footer><script src="js/core.js"></script><script src="../browser/collection.js"></script><script src="js/panel.js"></script></body></html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Noe VFX Downloader for Editors</title>
+  <link rel="stylesheet" href="../browser/collection.css" />
+  <style>
+    :root {
+      --bg:        #16161b;
+      --card:      #1e1e26;
+      --sunk:      #101014;
+      --tile:      #262632;
+      --tile-hi:   #2f2f3d;
+      --line:      #2b2b36;
+      --line-hi:   #3a3a4a;
+      --txt:       #dcdce2;
+      --txt-dim:   #9a9aa6;
+      --txt-faint: #6d6d78;
+      --accent:    #5b8cff;
+      --accent-hi: #7ba3ff;
+      --accent-dn: #4a76e8;
+      --accent-bg: #1b2a52;
+      --ok:        #3fce7c;
+      --warn:      #f5b53f;
+      --err:       #f2545b;
+      --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background-color: var(--bg);
+      color: var(--txt);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    body {
+      padding: 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background-color: #31313d; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background-color: #3f3f4d; }
+
+    /* ---------- cabeçalho ---------- */
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      overflow: hidden;
+      flex: 0 0 24px;
+      margin-right: 8px;
+    }
+
+    .brand-mark svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .brand-name {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--txt);
+      white-space: nowrap;
+      margin-right: 6px;
+    }
+
+    .ver-pill {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--txt-faint);
+      border: 1px solid var(--line);
+      background-color: var(--sunk);
+      border-radius: 999px;
+      padding: 1px 6px;
+      white-space: nowrap;
+    }
+
+    .srv-pill {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background-color: var(--card);
+      border: 1px solid var(--line);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--txt-dim);
+      white-space: nowrap;
+      flex: 0 0 auto;
+      margin-left: 8px;
+    }
+
+    .srv-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background-color: var(--txt-faint);
+      margin-right: 5px;
+      flex: 0 0 6px;
+    }
+
+    .srv-pill.ok {
+      color: var(--ok);
+      border-color: rgba(63, 206, 124, 0.4);
+    }
+    .srv-pill.ok .srv-dot {
+      background-color: var(--ok);
+    }
+
+    .srv-pill.err {
+      color: var(--err);
+      border-color: rgba(242, 84, 91, 0.4);
+    }
+    .srv-pill.err .srv-dot {
+      background-color: var(--err);
+    }
+
+    /* ---------- cartão de projeto ---------- */
+    .ctx-card {
+      background-color: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 11px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ctx-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .ctx-label {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-hi);
+    }
+
+    .ctx-host {
+      font-size: 10px;
+      color: var(--txt-faint);
+      white-space: nowrap;
+    }
+
+    .ctx-strip {
+      display: flex;
+      align-items: center;
+      background-color: var(--sunk);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 6px 8px;
+      min-height: 30px;
+    }
+
+    .ctx-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--txt-faint);
+      margin-right: 8px;
+      flex: 0 0 7px;
+    }
+
+    .ctx-card.ok .ctx-strip {
+      border-color: rgba(63, 206, 124, 0.32);
+    }
+    .ctx-card.ok .ctx-dot {
+      background-color: var(--ok);
+    }
+
+    .ctx-card.warn .ctx-strip {
+      border-color: rgba(245, 181, 63, 0.35);
+    }
+    .ctx-card.warn .ctx-dot {
+      background-color: var(--warn);
+    }
+    .ctx-card.warn .ctx-text {
+      color: var(--warn);
+    }
+
+    .ctx-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 11.5px;
+      color: var(--txt);
+      word-break: break-word;
+      user-select: text;
+    }
+
+    /* ---------- rodapé ---------- */
+    .foot {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--txt-faint);
+    }
+
+    /* ---------- modo compacto ---------- */
+    body.panel-compact {
+      padding: 9px;
+    }
+    body.panel-compact .top {
+      margin-bottom: 8px;
+    }
+    body.panel-compact .ctx-card {
+      padding: 8px 9px;
+      margin-bottom: 8px;
+    }
+    body.panel-compact .ctx-head {
+      margin-bottom: 4px;
+    }
+    body.panel-compact .ctx-strip {
+      padding: 5px 7px;
+      min-height: 26px;
+    }
+    body.panel-compact .ctx-text {
+      font-size: 11px;
+    }
+    body.panel-compact .foot {
+      margin-top: 8px;
+      padding-top: 6px;
+      font-size: 10px;
+    }
+
+    @media (max-width: 270px) {
+      .ver-pill { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 722.36 722.36">
+          <rect fill="#5b8cff" width="722.36" height="722.36" rx="128" ry="128" />
+          <path fill="#ffffff" d="M550.64,561.37H168.59c-4.19,0-7.59-3.4-7.59-7.59V171.73l389.63,389.63ZM553.77,161H171.72l389.63,389.63V168.58c0-4.17-3.39-7.59-7.59-7.59Z" />
+        </svg>
+      </div>
+      <span class="brand-name">Noe VFX</span>
+      <span class="ver-pill" id="panelVer">v3.2.4</span>
+    </div>
+    <div class="srv-pill" id="appPill" role="status">
+      <span class="srv-dot"></span>
+      <span id="app">verificando…</span>
+    </div>
+  </header>
+
+  <section class="ctx-card" id="ctxCard">
+    <div class="ctx-head">
+      <span class="ctx-label">Projeto ativo</span>
+      <span class="ctx-host" id="hostName">Editor</span>
+    </div>
+    <div class="ctx-strip">
+      <span class="ctx-dot"></span>
+      <div id="info" class="ctx-text">Verificando o projeto…</div>
+    </div>
+  </section>
+
+  <main id="collection"></main>
+
+  <footer class="foot">
+    <span>Bin: _Noe VFX Downloader</span>
+    <span>for Editors</span>
+  </footer>
+
+  <script src="js/core.js"></script>
+  <script src="../browser/collection.js"></script>
+  <script src="js/panel.js"></script>
+</body>
+</html>

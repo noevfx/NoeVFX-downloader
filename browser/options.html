@@ -6,220 +6,545 @@
   <title>Noe VFX Downloader — Settings</title>
   <style>
     :root[data-theme="dark"] {
-      --bg: #0b0d13;
-      --card: #141824;
-      --card-2: #1a1f2e;
-      --border: #262b3d;
-      --text: #f3f4f8;
-      --muted: #9499ad;
-      --accent: #0066FF;
-      --accent-hover: #0052cc;
-      --ok: #10b981;
-      --err: #ef4444;
+      --bg:          #16161b;
+      --card:        #1e1e26;
+      --card-2:      #101014;
+      --tile:        #262632;
+      --border:      #2b2b36;
+      --border-hi:   #3a3a4a;
+      --text:        #dcdce2;
+      --muted:       #9a9aa6;
+      --faint:       #6d6d78;
+      --accent:      #5b8cff;
+      --accent-hi:   #7ba3ff;
+      --accent-dn:   #4a76e8;
+      --accent-bg:   #1b2a52;
+      --ok:          #3fce7c;
+      --warn:        #f5b53f;
+      --err:         #f2545b;
     }
-    :root[data-theme="light"] {
-      --bg: #f4f7fb;
-      --card: #ffffff;
-      --card-2: #f8fafc;
-      --border: #e2e8f0;
-      --text: #0f172a;
-      --muted: #64748b;
-      --accent: #0066FF;
-      --accent-hover: #0052cc;
-      --ok: #059669;
-      --err: #dc2626;
-    }
-    :root {
-      /* transitions.dev "toggle" motion tokens — um lugar só pra afinar */
-      --toggle-dur: 350ms; --toggle-travel: 20px; --toggle-ov1: 1px; --toggle-ov2: 0px;
-      --toggle-track: 150ms; --toggle-ease: cubic-bezier(.34,1.35,.64,1);
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; padding: 0 0 96px;
-      background: var(--bg); color: var(--text);
-      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      font-size: 14px; line-height: 1.5;
-      transition: background var(--duration-quick, 150ms) var(--ease-smooth-out, ease-out), color var(--duration-quick, 150ms) var(--ease-smooth-out, ease-out);
-    }
-    .wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 0; }
-    header.top { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
-    .logo { width: 46px; height: 46px; border-radius: 13px; flex-shrink: 0; }
-    .brand h1 { font-size: 19px; margin: 0; letter-spacing: .01em; }
-    .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
-    .brand a { color: var(--accent); text-decoration: none; font-weight: 600; }
-    .top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-    .pill {
-      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 99px;
-      background: var(--card); border: 1px solid var(--border); color: var(--muted);
-    }
-    .pill.on { color: var(--ok); border-color: rgba(16,185,129,.45); background: rgba(16,185,129,.1); }
-    .pill.off { color: var(--err); border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.1); }
-    .icon-btn {
-      width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--card); color: var(--text); cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; transition: border-color var(--duration-quick, 150ms) var(--ease-smooth-out, ease-out);
-    }
-    .icon-btn:hover { border-color: var(--accent); }
 
+    :root[data-theme="light"] {
+      --bg:          #f6f8fb;
+      --card:        #ffffff;
+      --card-2:      #f1f4f9;
+      --tile:        #e8edf5;
+      --border:      #dce2ec;
+      --border-hi:   #c3cde0;
+      --text:        #141824;
+      --muted:       #5a6478;
+      --faint:       #8490a6;
+      --accent:      #3b72f0;
+      --accent-hi:   #285fe0;
+      --accent-dn:   #1e4ec4;
+      --accent-bg:   #e8f0fe;
+      --ok:          #129a56;
+      --warn:        #c9820a;
+      --err:         #d93840;
+    }
+
+    :root {
+      --toggle-dur: 280ms;
+      --toggle-travel: 20px;
+      --toggle-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0 0 96px;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background-color: #31313d; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background-color: #3f3f4d; }
+
+    .wrap {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 28px 20px 0;
+    }
+
+    /* ---------- cabeçalho ---------- */
+    header.top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: 0.01em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .brand a {
+      color: var(--accent-hi);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .brand a:hover { text-decoration: underline; }
+
+    .top-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.on {
+      color: var(--ok);
+      border-color: rgba(63, 206, 124, 0.4);
+    }
+    .pill.off {
+      color: var(--err);
+      border-color: rgba(242, 84, 91, 0.4);
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--card);
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .icon-btn:hover {
+      border-color: var(--border-hi);
+      background-color: var(--tile);
+      color: var(--text);
+    }
+
+    /* ---------- boas-vindas ---------- */
     .welcome {
-      display: none; gap: 12px; align-items: flex-start;
-      padding: 16px 18px; border-radius: 14px; margin-bottom: 18px;
-      background: linear-gradient(135deg, rgba(0,102,255,.16), rgba(0,102,255,.04));
-      border: 1px solid rgba(0,102,255,.4);
+      display: none;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 15px 18px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      background-color: var(--accent-bg);
+      border: 1px solid var(--accent);
     }
     .welcome.show { display: flex; }
-    .welcome h2 { margin: 0 0 4px; font-size: 15px; }
+    .welcome-ico {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      color: var(--accent-hi);
+    }
+    .welcome h2 { margin: 0 0 4px; font-size: 14.5px; }
     .welcome p { margin: 0; font-size: 12.5px; color: var(--muted); }
 
+    /* ---------- cartões ---------- */
     .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 18px 20px; margin-bottom: 14px;
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 12px;
     }
-    .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
     .step {
-      width: 24px; height: 24px; border-radius: 50%; background: rgba(0,102,255,.16);
-      color: #4d94ff; font-size: 12px; font-weight: 800;
-      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background-color: var(--accent-bg);
+      border: 1px solid var(--border-hi);
+      color: var(--accent-hi);
+      font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
     }
-    .card h3 { font-size: 14.5px; margin: 0; font-weight: 700; }
-    .card p.hint { margin: 0 0 14px; font-size: 12px; color: var(--muted); }
 
-    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .card h3 {
+      font-size: 14px;
+      margin: 0;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .card p.hint {
+      margin: 0 0 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .card p.hint-tight {
+      margin: 0 0 10px;
+    }
+
+    /* ---------- controles ---------- */
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
     .row + .row { margin-top: 10px; }
-    input[type="text"], select {
-      flex: 1; min-width: 200px; padding: 10px 12px; border-radius: 9px;
-      border: 1px solid var(--border); background: var(--card-2); color: var(--text);
-      font-size: 13px; outline: none; font-family: inherit;
-    }
-    input[type="text"]:focus, select:focus { border-color: var(--accent); }
-    .btn {
-      padding: 10px 16px; border-radius: 9px; border: 1px solid var(--border);
-      background: var(--card-2); color: var(--text); font-size: 13px; font-weight: 600;
-      cursor: pointer; white-space: nowrap; font-family: inherit; transition: border-color var(--duration-quick, 150ms) var(--ease-smooth-out, ease-out), background var(--duration-quick, 150ms) var(--ease-smooth-out, ease-out);
-    }
-    .btn:hover { border-color: var(--accent); background: var(--card); }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .btn.primary:hover { background: var(--accent-hover); }
-    .btn:disabled { opacity: .6; cursor: wait; }
+    .row-spaced { margin-top: 12px; }
 
-    .choice { display: grid; gap: 10px; margin-top: 6px; }
-    .opt {
-      display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; cursor: pointer;
-      border: 1px solid var(--border); border-radius: 11px; background: var(--card-2);
-      transition: border-color .12s ease, background .12s ease;
+    input[type="text"],
+    select {
+      flex: 1;
+      min-width: 200px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--card-2);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
     }
-    .opt:hover { border-color: rgba(0,102,255,.5); }
-    .opt.selected { border-color: var(--accent); background: rgba(0,102,255,.1); }
-    .opt input { margin: 3px 0 0; accent-color: var(--accent); }
-    .opt .t { font-size: 13px; font-weight: 700; }
+    input[type="text"]:hover,
+    select:hover { border-color: var(--border-hi); }
+    input[type="text"]:focus,
+    select:focus { border-color: var(--accent); }
+    input[type="text"]::placeholder { color: var(--faint); }
+
+    .btn {
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--tile);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+    }
+    .btn:hover {
+      border-color: var(--border-hi);
+      background-color: #2f2f3d;
+    }
+    .btn.primary {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn.primary:hover {
+      background-color: var(--accent-hi);
+      border-color: var(--accent-hi);
+    }
+    .btn.primary:active {
+      background-color: var(--accent-dn);
+      border-color: var(--accent-dn);
+    }
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
+
+    /* ---------- opções de clique ---------- */
+    .choice {
+      display: grid;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .opt {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 12px 14px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background-color: var(--card-2);
+    }
+    .opt:hover { border-color: var(--border-hi); }
+    .opt.selected {
+      border-color: var(--accent);
+      background-color: var(--accent-bg);
+    }
+    .opt input {
+      margin: 3px 0 0;
+      accent-color: var(--accent);
+    }
+    .opt .t { font-size: 13px; font-weight: 600; }
     .opt .d { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 
-    .switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
+    /* ---------- chaves (toggle sem ::after) ---------- */
+    .switch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 11px 0;
+    }
     .switch + .switch { border-top: 1px solid var(--border); }
+    .switch-spaced { margin-top: 12px; border-top: 1px solid var(--border); }
     .switch .t { font-size: 13px; font-weight: 600; }
-    .switch .d { font-size: 11.5px; color: var(--muted); margin-top: 1px; max-width: 460px; }
-    .toggle { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
-    .toggle input { opacity: 0; width: 0; height: 0; }
-    .toggle span {
-      position: absolute; inset: 0; border-radius: 99px; background: var(--border);
+    .switch .d { font-size: 11.5px; color: var(--muted); margin-top: 2px; max-width: 490px; }
+
+    .toggle {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+    .toggle input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .toggle-track {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      border-radius: 999px;
+      background-color: var(--card-2);
+      border: 1px solid var(--border-hi);
       cursor: pointer;
+      transition: background-color 160ms ease, border-color 160ms ease;
     }
-    .toggle.is-init span { transition: background var(--toggle-track) ease; }   /* sem is-init o track não "acende" no load da página */
-    .toggle span::after {
-      content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
-      border-radius: 50%; background: #fff; translate: 0 0; will-change: translate;
+    .toggle-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background-color: var(--muted);
+      transition: transform var(--toggle-dur) var(--toggle-ease), background-color 160ms ease;
     }
-    .toggle input:checked + span { background: var(--accent); }
-    .toggle input:checked + span::after { translate: var(--toggle-travel) 0; }
-    .toggle input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-    /* transitions.dev "toggle": polegar viaja com overshoot duplo (passa, volta, assenta).
-       .is-init evita o keyframe de "off" tocando no carregamento da página. */
-    .toggle.is-init input:checked + span::after { animation: t-tgl-on var(--toggle-dur) var(--toggle-ease) both; }
-    .toggle.is-init input:not(:checked) + span::after { animation: t-tgl-off var(--toggle-dur) var(--toggle-ease) both; }
-    @keyframes t-tgl-on {
-      0% { translate: 0 0; }
-      55% { translate: calc(var(--toggle-travel) + var(--toggle-ov1)) 0; }
-      80% { translate: calc(var(--toggle-travel) - var(--toggle-ov2)) 0; }
-      100% { translate: var(--toggle-travel) 0; }
+    .toggle input:checked + .toggle-track {
+      background-color: var(--accent);
+      border-color: var(--accent);
     }
-    @keyframes t-tgl-off {
-      0% { translate: var(--toggle-travel) 0; }
-      55% { translate: calc(0px - var(--toggle-ov1)) 0; }
-      80% { translate: var(--toggle-ov2) 0; }
-      100% { translate: 0 0; }
+    .toggle input:checked + .toggle-track .toggle-thumb {
+      transform: translateX(var(--toggle-travel));
+      background-color: #ffffff;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .toggle span::after { animation: none !important; }
+    .toggle input:focus-visible + .toggle-track {
+      outline: 2px solid var(--accent-hi);
+      outline-offset: 2px;
     }
 
-    .checks { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+    /* ---------- diagnóstico ---------- */
+    .checks {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
     .check {
-      display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600;
-      padding: 5px 10px; border-radius: 99px; border: 1px solid var(--border); background: var(--card-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background-color: var(--card-2);
     }
     .check b { font-weight: 800; }
-    .check.ok { color: var(--ok); border-color: rgba(16,185,129,.4); }
-    .check.bad { color: var(--err); border-color: rgba(239,68,68,.4); }
+    .check.ok { color: var(--ok); border-color: rgba(63, 206, 124, 0.38); }
+    .check.bad { color: var(--err); border-color: rgba(242, 84, 91, 0.38); }
 
+    /* ---------- barra inferior ---------- */
     .actions-bar {
-      position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-      display: flex; align-items: center; gap: 12px;
-      padding: 14px 20px; background: rgba(11,13,19,.92);
-      border-top: 1px solid var(--border); backdrop-filter: blur(10px);
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 20px;
+      background-color: var(--bg);
+      border-top: 1px solid var(--border);
     }
-    :root[data-theme="light"] .actions-bar { background: rgba(244,247,251,.94); }
-    .actions-bar .wrap-in { max-width: 760px; margin: 0 auto; width: 100%; display: flex; align-items: center; gap: 12px; }
+    .actions-bar .wrap-in {
+      max-width: 760px;
+      margin: 0 auto;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
     #saveStatus { font-size: 12px; color: var(--muted); flex: 1; }
-    .tiny { font-size: 11px; color: var(--muted); }
-    details { margin-top: 8px; }
-    summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 600; }
-    details .row { margin-top: 10px; }
-    code { background: var(--card-2); border: 1px solid var(--border); padding: 1px 6px; border-radius: 5px; font-size: 11.5px; }
-    .support { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
-    .support a { color: var(--accent); text-decoration: none; font-weight: 600; }
 
-    /* ---- Sobre / PIX ---- */
-    .about-head { display: flex; gap: 14px; align-items: flex-start; }
-    .about-badge {
-      font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 99px;
-      background: rgba(0,102,255,.16); color: #4d94ff; border: 1px solid rgba(0,102,255,.35);
-      margin-left: 6px; vertical-align: middle; letter-spacing: .02em;
+    .tiny { font-size: 11px; color: var(--faint); }
+    .tiny-top { margin: 8px 0 0; }
+    details { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+    summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 600; }
+    summary:hover { color: var(--text); }
+    details .row { margin-top: 10px; }
+
+    code {
+      font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+      background-color: var(--card-2);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 11.5px;
     }
+
+    .support { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+    .support a { color: var(--accent-hi); text-decoration: none; font-weight: 600; }
+
+    /* ---------- sobre / PIX ---------- */
+    .about-head { display: flex; gap: 14px; align-items: flex-start; }
+    .about-body { flex: 1; min-width: 0; }
+    .about-title-row { font-weight: 700; font-size: 15px; }
+    .about-badge {
+      font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background-color: var(--accent-bg);
+      color: var(--accent-hi);
+      border: 1px solid var(--border-hi);
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .about-desc { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
     .about-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
     .about-links a {
-      display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 9px;
-      border: 1px solid var(--border); background: var(--card-2); color: var(--text);
-      text-decoration: none; font-size: 12px; font-weight: 600; transition: border-color var(--duration-quick, 150ms) var(--ease-smooth-out, ease-out), background var(--duration-quick, 150ms) var(--ease-smooth-out, ease-out);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--card-2);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
     }
-    .about-links a:hover { border-color: var(--accent); background: var(--card); }
+    .about-links a:hover {
+      border-color: var(--accent);
+      background-color: var(--tile);
+    }
+
     .pix {
-      display: flex; gap: 16px; align-items: flex-start; margin-top: 14px; padding: 14px;
-      border-radius: 12px; border: 1px solid var(--border); background: var(--card-2);
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background-color: var(--card-2);
     }
-    .pix-qr { width: 132px; height: 132px; border-radius: 10px; background: #fff; padding: 6px; flex-shrink: 0; image-rendering: pixelated; }
+    .pix-qr {
+      width: 132px;
+      height: 132px;
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 6px;
+      flex-shrink: 0;
+      image-rendering: pixelated;
+    }
     .pix-body { flex: 1; min-width: 0; }
     .pix-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
     .pix-row code {
-      flex: 1; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+      flex: 1;
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background-color: var(--bg);
+      border: 1px solid var(--border);
     }
+
     .mini {
-      display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 8px;
-      border: 1px solid var(--border); background: var(--card); color: var(--text);
-      font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; text-decoration: none;
-      white-space: nowrap; transition: border-color var(--duration-quick, 150ms) var(--ease-smooth-out, ease-out);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background-color: var(--tile);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      text-decoration: none;
+      white-space: nowrap;
     }
-    .mini:hover { border-color: var(--accent); }
-    .mini.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .mini.primary:hover { background: var(--accent-hover); }
+    .mini:hover { border-color: var(--border-hi); }
+    .mini.primary {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .mini.primary:hover {
+      background-color: var(--accent-hi);
+      border-color: var(--accent-hi);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .toggle-track, .toggle-thumb { transition: none !important; }
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header class="top">
-      <svg class="logo" viewBox="0 0 722.36 722.36">
-        <rect fill="#0066FF" width="722.36" height="722.36" rx="102.3" ry="102.3"/>
+      <svg class="logo" viewBox="0 0 722.36 722.36" aria-hidden="true">
+        <rect fill="#5b8cff" width="722.36" height="722.36" rx="128" ry="128"/>
         <path fill="#FFFFFF" d="M550.64,561.37H168.59c-4.19,0-7.59-3.4-7.59-7.59V171.73l389.63,389.63ZM553.77,161H171.72l389.63,389.63V168.58c0-4.17-3.39-7.59-7.59-7.59Z"/>
       </svg>
       <div class="brand">
@@ -235,7 +560,7 @@
     </header>
 
     <div id="welcome" class="welcome">
-      <div style="font-size:22px;line-height:1">👋</div>
+      <svg class="welcome-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.4H22l-6 4.6 2.3 7L12 16.4 5.7 21l2.3-7-6-4.6h7.6z"/></svg>
       <div>
         <h2 data-i18n="welcomeTitle"></h2>
         <p data-i18n="welcomeText"></p>
@@ -246,7 +571,7 @@
       <div class="card-head"><span class="step">1</span><h3 data-i18n="step1"></h3></div>
       <p class="hint" data-i18n="step1Hint"></p>
       <div class="checks" id="checks"><span class="check">…</span></div>
-      <div class="row" style="margin-top:12px">
+      <div class="row row-spaced">
         <button id="retestBtn" class="btn" type="button" data-i18n="retest"></button>
         <button id="diagBtn" class="btn" type="button" data-i18n="diag" data-i18n-title="diagTip"></button>
         <span class="tiny" id="srvHint" data-i18n="step1Offline"></span>
@@ -298,12 +623,15 @@
           <option value="audio" data-i18n="qAudio2"></option>
         </select>
       </div>
-      <div class="switch" style="margin-top:12px">
+      <div class="switch switch-spaced">
         <div>
           <div class="t" data-i18n="compatT"></div>
           <div class="d" data-i18n="compatD"></div>
         </div>
-        <label class="toggle"><input id="compatH264" type="checkbox" /><span></span></label>
+        <label class="toggle">
+          <input id="compatH264" type="checkbox" />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </label>
       </div>
     </div>
 
@@ -312,38 +640,57 @@
       <p class="hint" data-i18n="step5Hint"></p>
       <div class="switch">
         <div>
+          <div class="t" data-i18n="browserHistoryT"></div>
+          <div class="d" data-i18n="browserHistoryD"></div>
+        </div>
+        <label class="toggle">
+          <input id="browserHistory" type="checkbox" checked />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </label>
+      </div>
+      <div class="switch">
+        <div>
           <div class="t" data-i18n="useCookiesT"></div>
           <div class="d" data-i18n="useCookiesD"></div>
         </div>
-        <label class="toggle"><input id="useCookies" type="checkbox" checked /><span></span></label>
+        <label class="toggle">
+          <input id="useCookies" type="checkbox" checked />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </label>
       </div>
       <div class="switch">
         <div>
           <div class="t" data-i18n="organizeT"></div>
           <div class="d" data-i18n="organizeD"></div>
         </div>
-        <label class="toggle"><input id="organize" type="checkbox" /><span></span></label>
+        <label class="toggle">
+          <input id="organize" type="checkbox" />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </label>
       </div>
       <div class="switch">
         <div>
           <div class="t" data-i18n="showIconT"></div>
           <div class="d" data-i18n="showIconD"></div>
         </div>
-        <label class="toggle"><input id="fabEnabled" type="checkbox" checked /><span></span></label>
+        <label class="toggle">
+          <input id="fabEnabled" type="checkbox" checked />
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </label>
       </div>
       <details>
         <summary data-i18n="extraArgs"></summary>
         <div class="row">
           <input id="extraArgs" type="text" data-i18n-ph="extraArgsPh" />
         </div>
-        <p class="tiny" style="margin:8px 0 0" data-i18n="extraArgsHint"></p>
+        <p class="tiny tiny-top" data-i18n="extraArgsHint"></p>
       </details>
     </div>
 
     <div class="card">
       <div class="card-head"><span class="step">⟳</span><h3 data-i18n="updTitle"></h3></div>
-      <p class="hint" style="margin:0 0 10px" data-i18n="updDesc"></p>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <p class="hint hint-tight" data-i18n="updDesc"></p>
+      <div class="row">
         <button class="mini" id="updCheck" type="button" data-i18n="updCheck"></button>
         <button class="mini primary" id="updApply" type="button" hidden></button>
         <span class="tiny" id="updMsg" role="status" aria-live="polite"></span>
@@ -352,27 +699,27 @@
 
     <div class="card">
       <div class="about-head">
-        <svg class="logo" viewBox="0 0 722.36 722.36" width="52" height="52">
-          <rect fill="#0066FF" width="722.36" height="722.36" rx="102.3" ry="102.3"/>
+        <svg class="logo" viewBox="0 0 722.36 722.36" width="52" height="52" aria-hidden="true">
+          <rect fill="#5b8cff" width="722.36" height="722.36" rx="128" ry="128"/>
           <path fill="#FFFFFF" d="M550.64,561.37H168.59c-4.19,0-7.59-3.4-7.59-7.59V171.73l389.63,389.63ZM553.77,161H171.72l389.63,389.63V168.58c0-4.17-3.39-7.59-7.59-7.59Z"/>
         </svg>
-        <div style="flex:1;min-width:0">
-          <div style="font-weight:800;font-size:15px">
-            Noe VFX Downloader <span class="about-badge" id="aboutVer">v3.2.3</span>
+        <div class="about-body">
+          <div class="about-title-row">
+            Noe VFX Downloader <span class="about-badge" id="aboutVer">v3.2.4</span>
           </div>
           <div class="tiny" data-i18n="aboutTagline"></div>
-          <p class="hint" style="margin:8px 0 0" data-i18n="aboutDesc"></p>
+          <p class="about-desc" data-i18n="aboutDesc"></p>
           <div class="about-links">
-            <a href="https://noevfx.com" target="_blank" rel="noreferrer">🌐 <span data-i18n="linkSite"></span></a>
-            <a href="https://noevfx.com/scripts" target="_blank" rel="noreferrer">&lt;/&gt; <span data-i18n="linkScripts"></span></a>
-            <a href="https://github.com/noevfx" target="_blank" rel="noreferrer">GitHub <span data-i18n="linkGithub"></span></a>
+            <a href="https://noevfx.com" target="_blank" rel="noreferrer"><span data-i18n="linkSite"></span></a>
+            <a href="https://noevfx.com/scripts" target="_blank" rel="noreferrer"><span data-i18n="linkScripts"></span></a>
+            <a href="https://github.com/noevfx" target="_blank" rel="noreferrer">GitHub · <span data-i18n="linkGithub"></span></a>
           </div>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <div class="card-head"><span class="step">☕</span><h3 data-i18n="coffeeTitle"></h3></div>
+      <div class="card-head"><span class="step">♥</span><h3 data-i18n="coffeeTitle"></h3></div>
       <p class="hint" data-i18n="coffeeText"></p>
       <div class="pix">
         <canvas id="pixQr" class="pix-qr" width="264" height="264"></canvas>
@@ -382,12 +729,12 @@
             <code id="pixKey"></code>
             <button class="mini" id="copyKey" type="button" data-i18n="pixCopyKey"></button>
           </div>
-          <div class="tiny" style="margin-top:10px" data-i18n="pixCodeLabel"></div>
+          <div class="tiny tiny-top" data-i18n="pixCodeLabel"></div>
           <div class="pix-row">
             <code id="pixPayload"></code>
             <button class="mini primary" id="copyPix" type="button" data-i18n="pixCopy"></button>
           </div>
-          <div class="tiny" style="margin-top:8px" data-i18n="pixQrNote"></div>
+          <div class="tiny tiny-top" data-i18n="pixQrNote"></div>
         </div>
       </div>
     </div>
@@ -403,7 +750,7 @@
     </div>
 
     <p class="tiny"><span data-i18n="versionLine"></span></p>
-    <p class="tiny" data-i18n="legalNote" style="margin-top:6px"></p>
+    <p class="tiny tiny-top" data-i18n="legalNote"></p>
     <p class="support">Bugs / support: <a href="mailto:labs@noevfx.com">labs@noevfx.com</a></p>
   </div>
 

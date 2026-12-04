@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Popup v3.2.3 (i18n pt/en)
+   Noe VFX Downloader — Popup v3.2.4 (i18n pt/en)
    ========================================================================== */
 "use strict";
 
@@ -686,13 +686,20 @@ cancelBtn.addEventListener("click", async (e) => {
   statusEl.textContent = r && r.ok ? t("canceledMsg") : t("cancelFail");
 });
 
+function bestMediaFor(target) {
+  const groups = groupize(streams);
+  const hit = groups.find((g) => g.best && !g.best.pg && g.best.url !== target);
+  if (hit) return hit.best.url;
+  const alt = streams.find((x) => !x.pg && x.url !== target);
+  return alt ? alt.url : "";
+}
+
 document.querySelectorAll("button[data-q]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const quality = $("quickQuality").value;
     const target = (urlInput.value || (currentTab && currentTab.url) || "").trim();
-    const bestStream = streams[0] ? streams[0].url : "";
     if(NVFCollection.playlistUrl(target,false)) openCollection({url:target,quality});
-    else startDownload(target, quality, bestStream);
+    else startDownload(target, quality, bestMediaFor(target));
   });
 });
 
@@ -702,21 +709,21 @@ if (EDITORS && /Windows|Macintosh|Mac OS X/i.test(navigator.userAgent)) $("sendR
 if (!EDITORS) { const cr = $("compatRow"); if (cr) cr.hidden = true; }
 if (EDITORS) $("edPill").hidden = false;
 $("batchBtn").addEventListener("click", () => openCollection({}));
-$("audioBtn").addEventListener("click",()=>{const resolved=resolvePopupTarget(urlInput.value||(currentTab&&currentTab.url)||"",streams[0]?streams[0].url:"");if(!resolved)return;const {url,fallbackStream}=resolved;openCollection({items:NVFCollection.playlistUrl(url,false)?undefined:[{url,title:currentTab&&currentTab.title||"",fallbackStream,linkedinManifest:streams.find(it=>it.url===url)?.linkedinManifest,referer:currentTab&&currentTab.url||url}],url:NVFCollection.playlistUrl(url,false)?url:undefined,media:"audio"});});
+$("audioBtn").addEventListener("click",()=>{const rawUrl=(urlInput.value||(currentTab&&currentTab.url)||"").trim();const resolved=resolvePopupTarget(rawUrl,bestMediaFor(rawUrl));if(!resolved)return;const {url,fallbackStream}=resolved;openCollection({items:NVFCollection.playlistUrl(url,false)?undefined:[{url,title:currentTab&&currentTab.title||"",fallbackStream,linkedinManifest:streams.find(it=>it.url===url)?.linkedinManifest,referer:currentTab&&currentTab.url||url}],url:NVFCollection.playlistUrl(url,false)?url:undefined,media:"audio"});});
 $("playlistBtn").addEventListener("click",()=>{const url=(urlInput.value||(currentTab&&currentTab.url)||"").trim();openCollection({url:NVFCollection.playlistUrl(url,true),quality:$("quickQuality").value});});
 setInterval(()=>{$("playlistBtn").hidden=!NVFCollection.playlistUrl((urlInput.value||(currentTab&&currentTab.url)||"").trim(),true);},500);
 document.querySelectorAll("button[data-target]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const target = (urlInput.value || (currentTab && currentTab.url) || "").trim();
-    const bestStream = streams[0] ? streams[0].url : "";
-    startDownload(target, $("quickQuality").value, bestStream, null, btn.dataset.target);
+    startDownload(target, $("quickQuality").value, bestMediaFor(target), null, btn.dataset.target);
   });
 });
 
 urlInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
-    if(NVFCollection.playlistUrl(urlInput.value,false)||NVFCollection.extractLinks(urlInput.value).length>1) openCollection({url:urlInput.value});
-    else startDownload(urlInput.value, $("quickQuality").value, streams[0] ? streams[0].url : "");
+    const target = urlInput.value.trim();
+    if(NVFCollection.playlistUrl(target,false)||NVFCollection.extractLinks(target).length>1) openCollection({url:target});
+    else startDownload(target, $("quickQuality").value, bestMediaFor(target));
   }
 });
 

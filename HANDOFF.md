@@ -1,24 +1,33 @@
-# Handoff — Noe VFX Downloader 3.2.2
+# Handoff — Noe VFX Downloader 3.2.4
 
-## Estado consolidado
-A revisão de 16/11/2026 consolidou as pílulas azuis por download, pilha aberta por clique e confirmação local no card. O usuário testou o fluxo de uso real e informou funcionamento. Integração Adobe já funcionava; não houve novo teste dentro dos aplicativos nesta rodada.
+## Estado consolidado (04/12/2026)
+- **Família visual `.Labs` e arquitetura limpa:** `adobe/index.html`, `adobe/js/panel.js`, `adobe/js/core.js`, `browser/collection.css`, `browser/collection.js`, `browser/batch.html`, `browser/popup.html`, `browser/options.html` e o menu `.panel` em `browser/content.js` foram reescritos com código identado, modular, sem `color-mix()`, sem `::after`/`::before` para conteúdo essencial e sem estilos inline, alinhados a A2R Link, PR MCP Bridge e Premiere Toolkit (`#16161b` base, `#1e1e26` cartões, `#101014` áreas afundadas, `#5b8cff` acento, rolagem `#31313d`).
+- **Pílulas de download preservadas:** o card flutuante de progresso sobre o vídeo (`.toast`, `#013fff`, `460 × 64 px`, pilha expansível por clique e confirmação local) foi mantido intacto conforme aprovado na `3.2.2`.
+- **Captura universal em páginas independentes:**
+  - `browser/background.js`: intercepta respostas `media` e `xmlhttprequest` por `Content-Type` real (ignorando fatias `.ts` / `video/mp2t`), envia `RESCAN_ALL` para todos os `iframes` da aba e evita que `kind: "Página"` esconda fluxos `.m3u8`/`.mp4` reais em `pickBestMediaStream`.
+  - `browser/content.js`: extrai `currentSrc`, `<source>`, `data-src`/`data-mp4`/`data-hls`, metadados `og:video*`, `twitter:player:stream`, JSON-LD `VideoObject` e `iframes` visíveis sem depender de lista fechada de domínios.
+  - `server/server.py`: quando o `yt-dlp` falha em páginas genéricas, `direct_media_fallback` baixa direto via FFmpeg (`.m3u8`/`.mpd`) ou HTTP autenticado com cookies/Referer/Origin da sessão.
+- **Bandeja nativa de downloads do navegador (`browser_history`):** ativo por padrão em `DEFAULT_CFG`. Ao concluir um download iniciado pelo navegador (exceto importações diretas no Premiere/After Effects), `background.js` aciona `POST /handoff` e `chrome.downloads.download` (`http://127.0.0.1:17953/handoff/<token>`). Quando a pasta de saída já fica dentro de `Downloads`, o servidor move temporariamente o arquivo para staging e entrega no mesmo caminho final sem duplicar disco (com restauração de segurança em 25s caso o navegador recuse).
+- **Instalação CEP Adobe:** o instalador copia o painel direto para `%APPDATA%\Adobe\CEP\extensions\com.noevfx.downloader` (macOS: `~/Library/Application Support/Adobe/CEP/extensions/com.noevfx.downloader`) e ativa `PlayerDebugMode = 1` nas versões `CSXS.9` a `CSXS.16`. **Nunca usar UPIA** (está quebrado nas versões recentes da Creative Cloud).
+- **Auto-atualização:** o popup consulta `https://api.github.com/repos/noevfx/NoeVFX-downloader/releases/latest`, valida o SHA-256 do ZIP da edição instalada (`basic` ou `editors`), atualiza `extension/`, `server.py` e o painel CEP `com.noevfx.downloader`, e reinicia o serviço automaticamente.
 
-## Interface
-- Cards com 460 × 64 CSS px quando há espaço, 12 px entre cards. Em janela estreita a largura acompanha a tela.
-- Duas colunas de ações reservadas: Parar e salvar alinhado entre lives, seta branca na coluna final.
-- Seta para cima abre; para baixo recolhe. Textos de aviso centralizados.
-- Aviso de recarga usa largura/altura próprias, quebra de linha e reposicionamento após medir. Aparece apenas no documento principal.
-- FAB do feed nasce à esquerda, evita o áudio do YouTube e guarda arrasto em fabCardPos separado de fabPos.
-- Cards concluídos são mantidos brevemente em finishingJobs. Temporizadores verificam a identidade do card para não operar sobre estado já descartado.
-- Cancelamento desaparecido do servidor encerra tracking/callback uma vez, sem jobsLost tardio.
+## Capacidade e limites
+- `MAX_CONCURRENT = 3` é global e compartilhado entre lives e arquivos comuns.
 
-## Capacidade e comunicação
-MAX_CONCURRENT = 3 é global e compartilhado por lives e arquivos. Não são três vagas adicionais por tipo. O feed do YouTube pode identificar o link antes de reproduzir; outros sites podem exigir play.
-Capturas reproduzíveis com dados demonstrativos: tools/capturar-pilhas.py. Site/manual: docs/site e docs/MANUAL-DE-USO.md.
-
-## Validação
+## Validação obrigatória antes de publicar
+```powershell
 node --check browser/content.js
+node --check browser/background.js
+node --check browser/popup.js
+node --check browser/options.js
+node --check browser/collection.js
+node --check adobe/js/core.js
+node --check adobe/js/panel.js
 node tests/feed_guard.js
+node tests/popup_group.js
+node tests/collection_links.js
+node tests/product_names.js
+python tools/build.py
+python tools/release_notes.py
 python -m unittest discover -s tests
-
-Preservar formato e alinhamento aprovados. Publicação autorizada pelo usuário nesta sessão; a autorização cobre a 3.2.2 e as páginas documentais. Photoshop vem depois do GitHub.
+```

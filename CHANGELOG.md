@@ -6,6 +6,14 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [3.2.4] — 2026-12-04
+
+- **Nova interface azul-escura e código reestruturado:** painel do Premiere/After Effects, popup, tela de configurações, janela de links e playlists e menu sobre o vídeo passam a usar a família visual azul-escura do ecossistema `.Labs` (`#16161b` / `#1e1e26` / `#5b8cff`), com barra de rolagem escura e código HTML/CSS/JS modularizado e sem estilos inline. A pílula azul flutuante de andamento (`#013fff`) permanece intacta.
+- **Captura universal em páginas simples e independentes:** detecção automática de mídias entregues via `XHR`/`fetch` pelo `Content-Type` real, varredura em todos os `iframes` da página, leitura de atributos preguiçosos (`data-src`, `data-mp4`, `data-hls`), metadados `og:video` / JSON-LD `VideoObject` e download direto por HTTP/FFmpeg com cookies da sessão quando o extrator tradicional não reconhece o site. O endereço genérico da página não mascara mais fluxos reais `.m3u8`/`.mp4` capturados.
+- **Histórico e bandeja de downloads do navegador:** concluído pelo navegador, o arquivo passa a aparecer automaticamente na lista/bandeja nativa de downloads do Chrome/Edge para arrastar direto para editores, conversas ou pastas sem abrir o Explorer/Finder (ativado por padrão nas configurações, sem duplicar espaço quando a pasta escolhida já fica dentro de `Downloads`).
+
+---
+
 ## [3.2.3] — 2026-11-18
 
 - **Sites com player HLS que separa áudio e imagem** (ex.: Squarespace e muitas páginas independentes): a lista mostrava as faixas soltas 

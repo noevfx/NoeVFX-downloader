@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Content Script v3.2.3  (noevfx.com)
+   Noe VFX Downloader — Content Script v3.2.4  (noevfx.com)
    - Ícone flutuante sobre QUALQUER <video> (Shadow DOM, sem conflito)
    - Arrastável dentro da área do vídeo (posição salva por site)
    - Some sozinho após 2 s com o mouse parado
@@ -37,111 +37,120 @@
       --check-ease-out: cubic-bezier(.22,1,.36,1); --check-ease-bob: cubic-bezier(.34,1.35,.64,1);
       --shake-dur: 280ms; --shake-distance: 6px; --shake-overshoot: 4px; --shake-ease: cubic-bezier(.22,1,.36,1);
     }
-    * { box-sizing: border-box; font-family: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; }
     .fab {
       position: fixed; z-index: 2147483647; display: none;
-      width: 40px; height: 40px; padding: 0; border: 1px solid rgba(0,102,255,.65);
-      border-radius: 12px; background: rgba(10,12,18,.86);
-      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-      box-shadow: 0 6px 20px rgba(0,0,0,.45);
+      width: 40px; height: 40px; padding: 0; border: 1px solid #3a3a4a;
+      border-radius: 11px; background: #16161b;
+      box-shadow: 0 6px 20px rgba(0,0,0,.48);
       align-items: center; justify-content: center; cursor: grab;
       touch-action: none; user-select: none;
       transition: background .12s ease, border-color .12s ease,
                   opacity var(--morph-fade-dur) var(--morph-close-ease), scale var(--morph-close-dur) var(--morph-close-ease), filter var(--morph-fade-dur) ease;
     }
     .fab.morphed { opacity: 0; scale: .8; filter: blur(var(--morph-blur)); pointer-events: none; }   /* o botão "virou" o painel */
-    .fab:hover { background: #0066FF; border-color: #4d94ff; }
-    :is(button, select, [role="button"]):focus-visible { outline:2px solid #9bc5ff; outline-offset:2px; }
+    .fab:hover { background: #1e1e26; border-color: #5b8cff; }
+    :is(button, select, [role="button"]):focus-visible { outline:2px solid #7ba3ff; outline-offset:2px; }
     .fab svg { width: 22px; height: 22px; display: block; pointer-events: none; }
     .panel {
-      position: fixed; z-index: 2147483647; width: min(268px, calc(100vw - 16px));
+      position: fixed; z-index: 2147483647; width: min(276px, calc(100vw - 16px));
       box-sizing:border-box; max-height:calc(100dvh - 16px); overflow-y:auto; overscroll-behavior:contain;
-      padding: 10px; border-radius: 14px; border: 1px solid rgba(0,102,255,.35);
-      background: rgba(15,17,23,.97); color: #f3f4f8;
-      box-shadow: 0 14px 40px rgba(0,0,0,.6);
-      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-      font-size: 12px; line-height: 1.35;
-      /* transitions.dev "plus→menu morph": o painel cresce a partir do FAB — o transform-origin
-         é calculado em JS pro canto do botão (o box morfa do gatilho, não só aparece ao lado) */
+      padding: 12px; border-radius: 10px; border: 1px solid #2b2b36;
+      background: #16161b; color: #dcdce2;
+      box-shadow: 0 16px 42px rgba(0,0,0,.65);
+      font-size: 12px; line-height: 1.4;
       transform-origin: 100% 50%;
-      /* transitions.dev "menu dropdown": popover cresce do gatilho — scale .97→1, abre 250ms,
-         fecha 150ms, sem blur nem slide (o efeito vem do transform-origin, não de exagero) */
       opacity: 0; scale: var(--morph-scale);
       visibility: hidden; pointer-events: none;
       transition: opacity var(--morph-close-dur) var(--morph-close-ease), scale var(--morph-close-dur) var(--morph-close-ease),
                   visibility 0s linear var(--morph-close-dur);
     }
+    .panel::-webkit-scrollbar { width: 6px; }
+    .panel::-webkit-scrollbar-track { background: transparent; }
+    .panel::-webkit-scrollbar-thumb { background: #31313d; border-radius: 4px; }
+    .panel::-webkit-scrollbar-thumb:hover { background: #3f3f4d; }
     .panel.is-open {
       opacity: 1; scale: 1;
       visibility: visible; pointer-events: auto;
       transition: opacity var(--morph-open-dur) var(--morph-ease), scale var(--morph-open-dur) var(--morph-ease),
                   visibility 0s linear 0s;
     }
-    .panel .head { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
-    .panel .head b { font-size: 12.5px; font-weight: 700; letter-spacing:.2px; }
-    .panel .head span.brand { color:#4d94ff; font-size:10px; font-weight:700; letter-spacing:.6px; text-transform:uppercase; }
-    .panel .head .x { all:unset; margin-left:auto; cursor:pointer; flex-shrink:0; width:22px; height:22px;
-      display:flex; align-items:center; justify-content:center; border-radius:6px;
-      font-size:14px; font-weight:800; line-height:1; color:#8d98ae; }
-    .panel .head .x:hover { background:rgba(255,255,255,.12); color:#fff; }
+    .panel .head { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+    .panel .head b { font-size: 12.5px; font-weight: 600; letter-spacing:.01em; color:#dcdce2; }
+    .panel .head span.brand { color:#7ba3ff; font-size:9.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; background:#1b2a52; border:1px solid #2b2b36; border-radius:999px; padding:1.5px 7px; }
+    .panel .head .x { all:unset; margin-left:auto; cursor:pointer; flex-shrink:0; width:24px; height:24px;
+      display:flex; align-items:center; justify-content:center; border-radius:6px; border:1px solid transparent;
+      font-size:13px; font-weight:700; line-height:1; color:#9a9aa6; }
+    .panel .head .x:hover { background:#1e1e26; border-color:#3a3a4a; color:#dcdce2; }
     .panel .dest {
-      display:flex; align-items:center; gap:6px; padding:6px 8px; margin-bottom:8px;
-      border-radius:8px; background: rgba(0,102,255,.12); border:1px solid rgba(0,102,255,.22);
-      font-size:10.5px; color:#c9d3e8;
+      display:flex; align-items:center; gap:7px; padding:7px 9px; margin-bottom:10px;
+      border-radius:7px; background:#101014; border:1px solid #2b2b36;
+      font-size:11px; color:#9a9aa6;
     }
-    .panel .dest .path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; text-align:left; }
+    .panel .dest .dest-ico { width:13px; height:13px; flex-shrink:0; stroke:#9a9aa6; fill:none; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+    .panel .dest .path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; text-align:left; color:#dcdce2; font-weight:500; }
     .panel .dest button {
-      all: unset; cursor:pointer; color:#7fb0ff; font-size:10.5px; font-weight:700; white-space:nowrap;
+      all: unset; cursor:pointer; color:#5b8cff; font-size:10.5px; font-weight:600; white-space:nowrap;
     }
+    .panel .dest button:hover { color:#7ba3ff; }
+    .panel .q-lbl { display:block; font-size:10px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#9a9aa6; margin-bottom:9px; }
+    .panel .q-sel {
+      display:block; width:100%; margin-top:5px; padding:7px 9px;
+      border:1px solid #2b2b36; border-radius:7px; background:#101014; color:#dcdce2;
+      font-family:inherit; font-size:12px; font-weight:500; outline:none;
+    }
+    .panel .q-sel:hover { border-color:#3a3a4a; }
+    .panel .q-sel:focus { border-color:#5b8cff; }
     .panel .grid { display:grid; grid-template-columns: 1fr 1fr; gap:6px; }
     .panel .grid .audio-choice { grid-column:1 / -1; }
     .panel button.opt {
-      all: unset; display:flex; align-items:center; justify-content:center; gap:6px;
-      padding:8px 6px; border-radius:9px; cursor:pointer; font-size:11.5px; font-weight:600;
-      background:#1b2030; color:#eef2fb; border:1px solid #2a3348; text-align:center;
+      all: unset; box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:6px;
+      padding:8px 8px; border-radius:7px; cursor:pointer; font-size:11.5px; font-weight:600;
+      background:#1e1e26; color:#dcdce2; border:1px solid #2b2b36; text-align:center;
     }
-    .panel button.opt:hover { background:#0066FF; border-color:#0066FF; color:#fff; }
-    .panel button.opt.main { grid-column: span 2; background:#0066FF; border-color:#0066FF; color:#fff; font-size:12.5px; }
-    .panel button.opt.main:hover { background:#0052cc; }
-    .panel .all { margin-top:8px; }
+    .panel button.opt:hover { background:#262632; border-color:#3a3a4a; color:#fff; }
+    .panel button.opt:active { background:#101014; }
+    .panel button.opt.main { grid-column: span 2; background:#5b8cff; border-color:#5b8cff; color:#fff; font-size:12.5px; }
+    .panel button.opt.main:hover { background:#7ba3ff; border-color:#7ba3ff; }
+    .panel button.opt.main:active { background:#4a76e8; border-color:#4a76e8; }
+    .panel .all { margin-top:7px; }
     .panel .all button {
-      all: unset; display:block; width:100%; text-align:center; cursor:pointer;
-      padding:7px; border-radius:9px; font-size:11px; font-weight:700;
-      color:#9fc0ff; border:1px dashed rgba(0,102,255,.45);
+      all: unset; box-sizing:border-box; display:block; width:100%; text-align:center; cursor:pointer;
+      padding:7px 8px; border-radius:7px; font-size:11px; font-weight:600;
+      background:#1e1e26; color:#9a9aa6; border:1px solid #2b2b36;
     }
-    .panel .all button:hover { background: rgba(0,102,255,.16); }
-    .panel .send-h { margin-top:9px; font-size:9.5px; font-weight:800; letter-spacing:.6px; text-transform:uppercase; color:#8d98ae; }
+    .panel .all button:hover { background:#262632; border-color:#5b8cff; color:#dcdce2; }
+    .panel .send-h { margin-top:10px; font-size:10px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:#6d6d78; }
     .panel .send { display:grid; grid-template-columns: 1fr 1fr; gap:6px; margin-top:5px; }
     .panel .send button {
       all: unset; box-sizing:border-box; min-width:0; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;
-      padding:7px 6px; border-radius:9px; font-size:11.5px; font-weight:700; white-space:nowrap; overflow:hidden;
+      padding:7px 6px; border-radius:7px; font-size:11.5px; font-weight:600; white-space:nowrap; overflow:hidden;
+      background:#1e1e26; color:#dcdce2; border:1px solid #2b2b36;
     }
     .panel button.all-btn, .panel select { box-sizing:border-box; max-width:100%; }
     .panel .send button span { overflow:hidden; text-overflow:ellipsis; }
-    .panel .send b { flex-shrink:0; font-size:9.5px; font-weight:800; line-height:1; padding:3px 4px; border-radius:4px; }
-    .panel .send button.pr { background:#2a1248; color:#e3ccff; border:1px solid #7b3fe0; }
-    .panel .send button.pr b { background:#9a5cff; color:#1a0833; }
-    .panel .send button.pr:hover { background:#3b1a66; border-color:#a678ff; }
-    .panel .send button.ae { background:#16194d; color:#d3d6ff; border:1px solid #4b55e0; }
-    .panel .send button.ae b { background:#7d86ff; color:#0c0e33; }
-    .panel .send button.ae:hover { background:#21266b; border-color:#8a92ff; }
+    .panel .send b { flex-shrink:0; font-size:9.5px; font-weight:800; line-height:1; padding:3px 4.5px; border-radius:4px; }
+    .panel .send button.pr b { background:#2d1a4a; color:#d5b8ff; border:1px solid #59368f; }
+    .panel .send button.pr:hover { background:#262632; border-color:#7ba3ff; }
+    .panel .send button.ae b { background:#1b2a52; color:#9dc0ff; border:1px solid #3c5ca8; }
+    .panel .send button.ae:hover { background:#262632; border-color:#7ba3ff; }
     .panel .compat {
-      display:flex; align-items:center; gap:7px; margin-top:9px; font-size:10.5px; color:#b3bdd1; cursor:pointer; user-select:none;
+      display:flex; align-items:center; gap:7px; margin-top:9px; font-size:11px; color:#9a9aa6; cursor:pointer; user-select:none;
     }
-    .panel .compat input { width:14px; height:14px; margin:0; accent-color:#0066ff; cursor:pointer; }
-    .panel .compat:hover { color:#fff; }
+    .panel .compat input { width:14px; height:14px; margin:0; accent-color:#5b8cff; cursor:pointer; }
+    .panel .compat:hover { color:#dcdce2; }
     .panel .foot {
       display:flex; align-items:center; justify-content:space-between; gap:8px;
-      margin-top:9px; padding-top:8px; border-top:1px solid rgba(255,255,255,.08);
-      font-size:10px; color:#8d98ae;
+      margin-top:10px; padding-top:8px; border-top:1px solid #2b2b36;
+      font-size:10px; color:#6d6d78;
     }
     .panel .foot .hint { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .panel button.tgl {
-      all: unset; cursor:pointer; padding:3px 8px; border-radius:7px; font-size:9.5px;
-      font-weight:800; letter-spacing:.5px; white-space:nowrap;
-      background: rgba(0,102,255,.18); color:#7fb0ff; border:1px solid rgba(0,102,255,.4);
+      all: unset; cursor:pointer; padding:3px 8px; border-radius:999px; font-size:9.5px;
+      font-weight:700; letter-spacing:.04em; white-space:nowrap;
+      background:#1b2a52; color:#7ba3ff; border:1px solid #5b8cff;
     }
-    .panel button.tgl.off { background: rgba(255,255,255,.06); color:#8892a8; border-color: rgba(255,255,255,.14); }
+    .panel button.tgl.off { background:#101014; color:#6d6d78; border-color:#2b2b36; }
     .toast {
       position: fixed; z-index: 2147483647; left: 50%; bottom: 26px; transform: translateX(-50%);
       max-width: min(540px, 92vw); padding:11px 17px; border-radius: 999px;
@@ -909,11 +918,74 @@
         const vid = holder.getAttribute("data-video-id");
         if (vid && /^\d+$/.test(vid)) return `https://globoplay.globo.com/v/${vid}/`;
       }
-      const src = videoEl.currentSrc || videoEl.src ||
-        (videoEl.querySelector && videoEl.querySelector("source") && videoEl.querySelector("source").src) || "";
-      if (src && src.startsWith("http")) return src;
+      const directList = extractVideoSources(videoEl);
+      if (directList.length) return directList[0];
     }
     return location.href;
+  }
+
+  function extractVideoSources(v) {
+    if (!v) return [];
+    const out = [];
+    const addRaw = (raw) => {
+      if (!raw || typeof raw !== "string") return;
+      const s = raw.trim();
+      if (!s || /^(blob:|data:|javascript:|about:)/i.test(s)) return;
+      try {
+        const u = new URL(s, location.href);
+        if (/^https?:$/i.test(u.protocol) && !FRAG_HOST_RE.test(u.hostname)) {
+          if (!out.includes(u.href)) out.push(u.href);
+        }
+      } catch (_) {}
+    };
+    addRaw(v.currentSrc);
+    addRaw(v.src);
+    for (const attr of ["data-src", "data-video-src", "data-video", "data-mp4", "data-hls", "data-stream", "data-url"]) {
+      try { addRaw(v.getAttribute && v.getAttribute(attr)); } catch (_) {}
+    }
+    try {
+      v.querySelectorAll("source").forEach((s) => {
+        addRaw(s.src || s.getAttribute("src") || s.getAttribute("data-src"));
+      });
+    } catch (_) {}
+    return out;
+  }
+
+  function scanMetaMedia() {
+    const out = [];
+    const addMeta = (raw, kind) => {
+      if (!raw || typeof raw !== "string") return;
+      try {
+        const u = new URL(raw.trim(), location.href);
+        if (!/^https?:$/i.test(u.protocol) || FRAG_HOST_RE.test(u.hostname)) return;
+        if (u.href === location.href) return;
+        if (MEDIA_RE.test(u.href) || kind === "Embed") out.push({ url: u.href, kind: kind || "HTML5" });
+      } catch (_) {}
+    };
+    try {
+      document.querySelectorAll('meta[property="og:video"], meta[property="og:video:secure_url"], meta[property="og:video:url"], meta[name="twitter:player:stream"]').forEach((m) => {
+        addMeta(m.content || m.getAttribute("content"), "HTML5");
+      });
+      document.querySelectorAll('script[type="application/ld+json"]').forEach((sc) => {
+        try {
+          const parsed = JSON.parse(sc.textContent || "");
+          const walk = (node) => {
+            if (!node || typeof node !== "object") return;
+            if (Array.isArray(node)) { node.forEach(walk); return; }
+            const tp = String(node["@type"] || "");
+            if (/VideoObject|Clip/i.test(tp)) {
+              if (node.contentUrl) addMeta(String(node.contentUrl), "HTML5");
+              else if (node.embedUrl) addMeta(String(node.embedUrl), "Embed");
+            }
+            for (const k of Object.keys(node)) {
+              if (typeof node[k] === "object") walk(node[k]);
+            }
+          };
+          walk(parsed);
+        } catch (_) {}
+      });
+    } catch (_) {}
+    return out;
   }
 
   /* YouTube fora do /watch (home, busca, canal, sidebar): a página é genérica — o vídeo certo é o
@@ -1133,12 +1205,8 @@
     try { vidCacheAt = 0; vids = allVideos(); } catch (_) {}
 
     vids.forEach((v) => {
-      const src = v.currentSrc || v.src ||
-        (v.querySelector("source") && v.querySelector("source").src) || "";
-      if (src && /^https?:/i.test(src)) {
-        const own = frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : "");
-        push(src, "HTML5", own);
-      }
+      const own = frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : "");
+      extractVideoSources(v).forEach((src) => push(src, "HTML5", own, undefined, v.paused ? 1 : 2));
     });
 
     if (isIG()) {
@@ -1154,15 +1222,18 @@
       const v = vids.find((x) => x.getBoundingClientRect().width >= 150);
       if (v) push(location.href, "Vimeo", frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : ""), document.title, v.paused ? 1 : 2);
     }
-    // Player com blob:/MSE (Vimeo e muitos outros) em site SEM tratamento próprio: não existe URL de arquivo para listar,
-    // então o item é o endereço da PÁGINA (o yt-dlp resolve), com o quadro do próprio vídeo de miniatura.
-    if (!isLI() && !isIG() && !isTT() && !isX() && !isYT() && !isFB() && !isPin() && !items.some((i) => i.kind === "Rede" || i.kind === "HTML5" || i.kind === "Globo/G1" || i.kind === "Embed")) {
-      const bv = vids.find((v) => {
-        const r = v.getBoundingClientRect();
-        const src = v.currentSrc || v.src || "";
-        return r.width >= 150 && r.height >= 90 && v.readyState >= 1 && (src === "" || /^blob:/i.test(src));
-      });
-      if (bv) push(location.href, "Página", frameOf(bv) || (/^https?:/i.test(bv.poster || "") ? bv.poster : ""), document.title, bv.paused ? 1 : 2);
+    // Player com blob:/MSE ou preload="none" em site SEM tratamento próprio: registra também os metadados universais
+    // (og:video / JSON-LD VideoObject) e o endereço da página como item visível.
+    if (!isLI() && !isIG() && !isTT() && !isX() && !isYT() && !isFB() && !isPin()) {
+      scanMetaMedia().forEach((m) => push(m.url, m.kind));
+      if (!items.some((i) => i.kind === "Rede" || i.kind === "HTML5" || i.kind === "Globo/G1" || i.kind === "Embed")) {
+        const bv = vids.find((v) => {
+          const r = v.getBoundingClientRect();
+          const src = v.currentSrc || v.src || "";
+          return r.width >= 120 && r.height >= 80 && (src === "" || /^blob:/i.test(src));
+        });
+        if (bv) push(location.href, "Página", frameOf(bv) || (/^https?:/i.test(bv.poster || "") ? bv.poster : ""), document.title, bv.paused ? 1 : 2);
+      }
     }
     if (isX()) {
       vids.forEach((v) => {
@@ -1247,10 +1318,18 @@
     } catch (_) {}
 
     try {
+      const SKIP_IFRAME_RE = /recaptcha|turnstile|hcaptcha|doubleclick|googlesyndication|googletagmanager|google-analytics|facebook\.com\/plugins\/(like|page|comments|share)|maps\.google|openstreetmap|stripe\.com|paypal\.com|youtube\.com\/subscribe|accounts\.google|consent|cookie/i;
+      const KNOWN_EMBED_RE = /youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|dailymotion\.com\/embed|players?\.globo\.com|play\.hotmart\.com|hotmart\.com\/.*embed|fast\.wistia\.(net|com)|wistia\.(net|com)\/embed|players?\.vturb|pandavideo|jwplatform\.com|brightcove|kaltura|loom\.com\/embed|streamable\.com\/e\/|player\.twitch\.tv|vidyard|mediadelivery\.net\/embed|iframe\.mediadelivery|cloudflarestream\.com|mux\.com|sproutvideo\.com|gumlet\.io|spotlightr\.com|b-cdn\.net|rumble\.com\/embed|vk\.com\/video_ext|ok\.ru\/videoembed/i;
+      const GENERIC_EMBED_RE = /(?:^|[/.])(player|embed|video|stream)(?:[/.?]|$)/i;
       document.querySelectorAll("iframe[src]").forEach((f) => {
         const s = f.src || "";
-        // players embutidos que o yt-dlp entende (o iframe é baixado com a página de fora como Referer)
-        if (/youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com|dailymotion\.com\/embed|players?\.globo\.com|play\.hotmart\.com|hotmart\.com\/.*embed|fast\.wistia\.(net|com)|wistia\.(net|com)\/embed|players?\.vturb|pandavideo|jwplatform\.com|brightcove|kaltura|loom\.com\/embed|streamable\.com\/e\/|player\.twitch\.tv|vidyard|mediadelivery\.net\/embed|iframe\.mediadelivery/i.test(s)) {
+        if (!/^https?:/i.test(s) || SKIP_IFRAME_RE.test(s)) return;
+        if (KNOWN_EMBED_RE.test(s)) {
+          push(s, "Embed");
+          return;
+        }
+        const r = f.getBoundingClientRect();
+        if (r.width >= 200 && r.height >= 110 && (GENERIC_EMBED_RE.test(s) || f.hasAttribute("allowfullscreen") && /autoplay|fullscreen|picture-in-picture/i.test(f.getAttribute("allow") || ""))) {
           push(s, "Embed");
         }
       });
@@ -1688,11 +1767,11 @@
         <button type="button" class="x" data-x aria-label="${esc(t("cancel"))}" title="${esc(t("cancel"))}">✕</button>
       </div>
       <div class="dest">
-        <span>📁</span>
+        <svg class="dest-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
         <span class="path" title="${esc(dest)}">${esc(dest ? folderName(dest) : t("folderLabel"))}</span>
         <button type="button" class="change">${t("change")}</button>
       </div>
-      <label style="display:block;font-size:11px;color:#a4afc4;margin-bottom:8px">Qualidade do vídeo<select data-quality style="display:block;width:100%;margin-top:5px;padding:8px;border:1px solid #303747;border-radius:7px;background:#1b1f29;color:#f1f4fa;font:inherit"><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></label>
+      <label class="q-lbl">Qualidade do vídeo<select data-quality class="q-sel"><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></label>
       <div class="grid">
         <button type="button" class="opt main" data-q="selected">
           ${direct ? t("saveHere") : t("downloadDefault")}
@@ -2189,7 +2268,7 @@
   async function startOne(quality, sendTo, chooseAudio) {
     const cfg = state.cfg || {};
     const page = location.href;
-    const direct = isLI() ? liMedia(state.video) : (state.video && (state.video.currentSrc || state.video.src)) || "";
+    const direct = isLI() ? liMedia(state.video) : (state.video ? (extractVideoSources(state.video)[0] || state.video.currentSrc || state.video.src || "") : "");
     let vids = 1;
     try { vids = document.querySelectorAll("video").length || 1; } catch (_) {}
 
@@ -2213,8 +2292,13 @@
       primary = cardInfo.url;
     }
     else if (direct && /^https?:/i.test(direct) && !isYT()) {
-      if (manyVideos || isGlobo) { primary = direct; fallback = page; }   // na Globo o stream do elemento É o vídeo do card
-      else { fallback = direct; }
+      const isDirectMedia = MEDIA_RE.test(direct) || !/vimeo\.com|dailymotion\.com|twitch\.tv|youtube\.com/i.test(location.hostname);
+      if (manyVideos || isGlobo || isDirectMedia) {
+        primary = direct;
+        fallback = isGenericFeedUrl(page) ? "" : page;
+      } else {
+        fallback = direct;
+      }
     }
     if (isLI() && !igUrl) {
       if (!direct) {
@@ -2256,6 +2340,10 @@
       else {
         const alt = resolveBestPageOrVideoUrl(state.video);
         if (alt && alt !== page) fallback = alt;
+        else if (!fallback) {
+          const captured = liveStream() || (netList.length ? netList[netList.length - 1] : "") || (scanMetaMedia()[0]?.url || "");
+          if (captured && captured !== page) fallback = captured;
+        }
       }
     }
 
@@ -2557,6 +2645,12 @@
     if (!msg) return;
     if (msg.type === "IS_LIVE") {
       respond({ ok: true, live: pageIsLive() });
+      return;
+    }
+    if (msg.type === "RESCAN_ALL") {
+      state.sent.clear();
+      publish(true);
+      respond({ ok: true });
       return;
     }
     if (msg.type === "RESCAN") {

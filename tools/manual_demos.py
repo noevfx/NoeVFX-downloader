@@ -18,7 +18,12 @@ def main():
     (ASSETS/"batch-demo.html").write_text(batch,encoding="utf-8")
     panel=(ROOT/"adobe/index.html").read_text(encoding="utf-8")
     panel=re.sub(r'<script.*?</script>','',panel,flags=re.S).replace('../browser/collection.css','collection.css')
-    panel=panel.replace('<body>','<body data-adobe="true">').replace('Verificando o projeto…','Projeto de exemplo: Filme de marca · _Noe VFX Downloader').replace('App local: verificando…','DEMONSTRAÇÃO · Não inicia downloads ou importações')
+    panel=(panel
+           .replace('<body>','<body data-adobe="true">')
+           .replace('class="ctx-card"', 'class="ctx-card ok"')
+           .replace('class="srv-pill"', 'class="srv-pill ok"')
+           .replace('Verificando o projeto…','Filme de marca.prproj')
+           .replace('>verificando…<','>DEMONSTRAÇÃO<'))
     panel=panel.replace('</body>','<script src="collection.js"></script><script src="collection-demo.js"></script><script src="demo-size.js"></script></body>')
     (ASSETS/"adobe-demo.html").write_text(panel,encoding="utf-8")
     popup=(ROOT/"browser/popup.html").read_text(encoding="utf-8")
@@ -30,13 +35,21 @@ def main():
     i18n=ASSETS/"i18n-demo.js"
     i18n.write_text(i18n.read_text(encoding="utf-8").replace('const LANG = detect();', 'const LANG = "pt";'),encoding="utf-8")
     (ASSETS/"popup-demo.html").write_text(popup,encoding="utf-8")
-    # Mantém o contexto de página/player aprovado, mas substitui os controles pelo menu novo.
+    # Mantém o contexto de página/player aprovado, mas sincroniza CSS e controles do menu azul-escuro.
+    content_js=(ROOT/"browser/content.js").read_text(encoding="utf-8")
+    css_match=re.search(r"const CSS = `([\s\S]*?)`;",content_js)
     video=(ASSETS/"video-demo.html").read_text(encoding="utf-8")
-    video=re.sub(r'<label style="display:block;font-size:11px;color:#a4afc4;margin-bottom:8px">.*?</label>', '', video, flags=re.S)
+    if css_match:
+        demo_tail='  body{margin:0;background:#101014;font-family:"Inter","Segoe UI",system-ui,sans-serif}.panel{position:relative!important;left:auto!important;top:auto!important;margin:20px auto;max-height:none;visibility:visible;opacity:1;scale:1}.panel button{cursor:pointer}</style>'
+        video=re.sub(r"<style>[\s\S]*?</style>","<style>\n"+css_match.group(1)+"\n"+demo_tail,video,count=1)
+    video=re.sub(r'<label[^>]*>Qualidade do vídeo.*?</label>', '', video, flags=re.S)
+    video=video.replace(' style="left: 56px; top: 30px;"','')
+    video=video.replace('<span>📁</span>','<svg class="dest-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>')
+    video=video.replace('fill="#0066FF"','fill="#5b8cff"')
     start=video.index('      <div class="grid">')
     end=video.index('      <div class="send-h">',start)
-    video=video[:start]+'''      <label style="display:block;font-size:11px;color:#a4afc4;margin-bottom:8px">Qualidade do vídeo<select data-quality style="display:block;width:100%;padding:8px;margin-top:5px;border:1px solid #303747;border-radius:7px;background:#1b1f29;color:#f1f4fa;font:inherit"><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></label>
-      <div class="grid"><button type="button" class="opt main" data-q="selected">Baixar na pasta padrão</button><button type="button" class="opt audio-choice" style="grid-column:1 / -1" data-audio>Escolher formato de áudio…</button></div>
+    video=video[:start]+'''      <label class="q-lbl">Qualidade do vídeo<select class="q-sel" data-quality><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></label>
+      <div class="grid"><button type="button" class="opt main" data-q="selected">Baixar na pasta padrão</button><button type="button" class="opt audio-choice" data-audio>Escolher formato de áudio…</button></div>
 '''+video[end:]
     video=video.replace('Baixar todos os vídeos desta página','Escolher vídeos desta página…')
     if 'data-playlist-demo' not in video:

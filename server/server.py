@@ -47,7 +47,7 @@ from urllib.request import Request as UrlRequest
 from urllib.request import urlopen as url_open
 from urllib.request import build_opener, HTTPRedirectHandler
 
-VERSION = "3.2.3"
+VERSION = "3.2.4"
 API_VERSION = 2                      # sobe quando o protocolo extensão <-> servidor muda
 AUDIO_FORMATS = {"mp3", "m4a", "wav", "flac", "opus"}
 ADOBE_AUDIO_FORMATS = {"mp3", "m4a", "wav"}
@@ -190,6 +190,36 @@ def default_output_dir() -> Path:
     return _videos_dir() / "NoeVFX"
 
 
+def _downloads_dir() -> Path:
+    """Pasta oficial de Downloads do sistema (onde o navegador aceita gravar pela bandeja nativa)."""
+    home = Path.home()
+    if IS_WIN:
+        try:
+            import ctypes
+
+            class GUID(ctypes.Structure):
+                _fields_ = [("a", ctypes.c_ulong), ("b", ctypes.c_ushort), ("c", ctypes.c_ushort), ("d", ctypes.c_ubyte * 8)]
+
+            # FOLDERID_Downloads = {374DE290-123F-4565-9164-39C4925E467B}
+            g = GUID(0x374DE290, 0x123F, 0x4565, (ctypes.c_ubyte * 8)(0x91, 0x64, 0x39, 0xC4, 0x92, 0x5E, 0x46, 0x7B))
+            p = ctypes.c_wchar_p()
+            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(p)) == 0 and p.value:
+                out = p.value
+                ctypes.windll.ole32.CoTaskMemFree(p)
+                return Path(out)
+        except Exception:
+            pass
+        return home / "Downloads"
+    if not IS_MAC:
+        try:
+            out = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True, timeout=3).stdout.strip()
+            if out and Path(out) != home:
+                return Path(out)
+        except Exception:
+            pass
+    return home / "Downloads"
+
+
 DEFAULT_CFG = {
     "output_dir": str(default_output_dir()),
     "hover_action": "menu",       # "menu" | "direct"
@@ -198,10 +228,11 @@ DEFAULT_CFG = {
     "compat_h264": False,         # opcional (o usuário liga): arquivo que abre no Premiere e em outros editores, H.264 + AAC (nada de AV1/VP9/Opus)
     "organize_by_site": False,
     "fab_enabled": True,
+    "browser_history": True,      # registra na bandeja de downloads do navegador para arrastar rápido
     "extra_args": "",
     "onboarded": False,
 }
-BOOL_KEYS = ("use_cookies", "organize_by_site", "fab_enabled", "onboarded", "compat_h264")
+BOOL_KEYS = ("use_cookies", "organize_by_site", "fab_enabled", "onboarded", "compat_h264", "browser_history")
 
 
 def _parent_writable(path: Path) -> bool:
@@ -512,7 +543,7 @@ def sweep_temp():
     """Apaga sobras de cookies/seletor de execuções que caíram no meio."""
     cutoff = time.time() - 60
     try:
-        for pat in ("nvf_ck_*", "nvf_pick_*", "nvf_li_*", "nvf_list_*", "nvf_painel_*", "nvf_upd_*"):
+        for pat in ("nvf_ck_*", "nvf_pick_*", "nvf_li_*", "nvf_list_*", "nvf_painel_*", "nvf_upd_*", "nvf_ho_*"):
             for p in TMP.glob(pat):
                 try:
                     if p.stat().st_mtime < cutoff:
@@ -1746,6 +1777,218 @@ def _is_canceled(job_id: str) -> bool:
         return job_id in CANCELED
 
 
+def _cookie_header_for(target_url: str, cookie_txt: str) -> str:
+    """Extrai o cabeçalho Cookie correspondente ao domínio/caminho a partir do arquivo Netscape."""
+    if not target_url or not cookie_txt:
+        return ""
+    try:
+        u = urlparse(target_url)
+        host = (u.hostname or "").lower()
+        req_path = u.path or "/"
+        secure_req = u.scheme.lower() == "https"
+    except Exception:
+        return ""
+    if not host:
+        return ""
+    pairs = []
+    now_s = time.time()
+    for raw in cookie_txt.splitlines():
+        ln = raw.strip()
+        if ln.startswith("#HttpOnly_"):
+            ln = ln[len("#HttpOnly_"):]
+        elif not ln or ln.startswith("#"):
+            continue
+        cols = ln.split("\t")
+        if len(cols) != 7:
+            continue
+        dom, include_sub, cpath, sec, exp, name, val = cols
+        dom = dom.lstrip(".").lower()
+        if not dom or not name:
+            continue
+        if include_sub.upper() == "TRUE":
+            if host != dom and not host.endswith("." + dom):
+                continue
+        elif host != dom:
+            continue
+        if cpath and not req_path.startswith(cpath):
+            continue
+        if sec.upper() == "TRUE" and not secure_req:
+            continue
+        try:
+            if float(exp) > 0 and float(exp) < now_s:
+                continue
+        except ValueError:
+            pass
+        pairs.append("%s=%s" % (name, val))
+    return "; ".join(pairs[:80])
+
+
+_CT_EXT_MAP = {
+    "video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm",
+    "video/x-m4v": ".m4v", "video/x-matroska": ".mkv", "video/ogg": ".ogv",
+    "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a",
+    "audio/aac": ".m4a", "audio/wav": ".wav", "audio/x-wav": ".wav",
+    "audio/ogg": ".opus", "audio/flac": ".flac",
+}
+
+
+def _convert_audio_file(src_path: Path, fmt: str) -> Path:
+    ff = exe_path("ffmpeg")
+    if not ff:
+        raise RuntimeError("FFmpeg é necessário para entregar o formato de áudio escolhido.")
+    dst = src_path.with_suffix("." + fmt)
+    if dst == src_path:
+        return src_path
+    n = 2
+    while dst.exists() and n < 20:
+        dst = src_path.with_name("%s (%d).%s" % (src_path.stem, n, fmt))
+        n += 1
+    codec_args = {
+        "mp3": ["-vn", "-c:a", "libmp3lame", "-q:a", "0"],
+        "m4a": ["-vn", "-c:a", "aac", "-b:a", "256k"],
+        "wav": ["-vn", "-c:a", "pcm_s16le"],
+        "flac": ["-vn", "-c:a", "flac"],
+        "opus": ["-vn", "-c:a", "libopus", "-b:a", "160k"],
+    }.get(fmt, ["-vn", "-c:a", "aac", "-b:a", "256k"])
+    r = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src_path)] + codec_args + [str(dst)],
+                       capture_output=True, text=True, timeout=900, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
+    if r.returncode == 0 and dst.exists() and dst.stat().st_size > 0:
+        try:
+            src_path.unlink()
+        except OSError:
+            pass
+        return dst
+    try:
+        dst.unlink(missing_ok=True)
+    except OSError:
+        pass
+    raise RuntimeError("Não consegui converter o áudio para %s." % fmt.upper())
+
+
+def direct_media_fallback(job_id: str, target_url: str, out_dir: Path, title: str,
+                          referer: str, ua: str, cookie_txt: str, quality: str, audio_format: str):
+    """Plano de reserva universal para páginas simples/independentes quando o yt-dlp não reconhece o site:
+    1) Se o endereço já é um manifesto HLS/DASH (.m3u8/.mpd), copia direto via FFmpeg com cabeçalhos/cookies da aba.
+    2) Se o endereço responde mídia real por HTTP (video/*, audio/* ou binário com extensão de vídeo), baixa em blocos."""
+    target_url = clean_url(target_url)
+    if not target_url or DRM_URL_RE.search(target_url) or RANGE_URL_RE.search(target_url):
+        return None
+    parsed = urlparse(target_url)
+    path_lower = (parsed.path or "").lower()
+    if FRAGMENT_RE.search(path_lower):
+        return None
+
+    stem = (safe_filename(title) or "video")[:95].rstrip(" .")
+    sid = hashlib.sha1(target_url.encode("utf-8", "ignore")).hexdigest()[:8]
+    cookie_hdr = _cookie_header_for(target_url, cookie_txt)
+    ua_hdr = ua or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+
+    # 1) Manifesto HLS/DASH direto via FFmpeg
+    if re.search(r"\.(m3u8|mpd)$", path_lower):
+        ff = exe_path("ffmpeg")
+        if not ff:
+            return None
+        dst = out_dir / ("%s [%s].mp4" % (stem, sid))
+        hdr_lines = []
+        if referer and referer.startswith("http"):
+            hdr_lines.append("Referer: %s" % referer)
+        if cookie_hdr:
+            hdr_lines.append("Cookie: %s" % cookie_hdr)
+        cmd = [ff, "-hide_banner", "-loglevel", "error", "-y",
+               "-protocol_whitelist", "http,https,tcp,tls,crypto,data",
+               "-user_agent", ua_hdr]
+        if hdr_lines:
+            cmd += ["-headers", "\r\n".join(hdr_lines) + "\r\n"]
+        cmd += ["-i", target_url, "-c", "copy", "-bsf:a", "aac_adtstoasc", str(dst)]
+        job_update(job_id, progress="baixando stream direto...")
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                stdin=subprocess.DEVNULL, creationflags=NO_WINDOW, env=child_env())
+        with JOBS_LOCK:
+            PROCS[job_id] = proc
+        try:
+            proc.wait(timeout=3600)
+        except subprocess.TimeoutExpired:
+            kill_proc(proc)
+            return None
+        finally:
+            with JOBS_LOCK:
+                PROCS.pop(job_id, None)
+        if _is_canceled(job_id) or proc.returncode != 0 or not dst.exists() or dst.stat().st_size < 1024:
+            try:
+                dst.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return None
+        if quality == "audio":
+            dst = _convert_audio_file(dst, audio_format or "m4a")
+        job_update(job_id, file=str(dst))
+        return dst
+
+    # 2) Arquivo de mídia direto por HTTP (MP4/MOV/WebM/áudio ou URL sem extensão com Content-Type video/*)
+    headers = {"User-Agent": ua_hdr, "Accept": "*/*"}
+    if referer and referer.startswith("http"):
+        headers["Referer"] = referer
+        try:
+            pr = urlparse(referer)
+            headers["Origin"] = "%s://%s" % (pr.scheme, pr.netloc)
+        except Exception:
+            pass
+    if cookie_hdr:
+        headers["Cookie"] = cookie_hdr
+
+    part_path = None
+    try:
+        req = UrlRequest(target_url, headers=headers)
+        with url_open(req, timeout=30) as resp:
+            ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            clen = int(resp.headers.get("Content-Length") or "0")
+            ext_match = re.search(r"\.(mp4|m4v|webm|mov|mkv|ogv|mp3|m4a|wav|flac|opus)$", path_lower)
+            is_media_ct = ctype.startswith(("video/", "audio/")) and ctype != "video/mp2t"
+            is_bin_media = ctype in ("application/octet-stream", "binary/octet-stream") and (bool(ext_match) or clen >= 65536)
+            if not (is_media_ct or is_bin_media):
+                return None
+            ext = _CT_EXT_MAP.get(ctype) or (ext_match.group(0).lower() if ext_match else ".mp4")
+            dst = out_dir / ("%s [%s]%s" % (stem, sid, ext))
+            n = 2
+            while dst.exists() and n < 20:
+                dst = out_dir / ("%s [%s] (%d)%s" % (stem, sid, n, ext))
+                n += 1
+            part_path = dst.with_name(dst.name + ".part")
+            job_update(job_id, progress="0%", file=str(dst))
+            done_bytes = 0
+            last_t = 0.0
+            with open(part_path, "wb") as fh:
+                while True:
+                    if _is_canceled(job_id):
+                        raise InterruptedError()
+                    chunk = resp.read(262144)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    done_bytes += len(chunk)
+                    now_t = time.time()
+                    if clen > 0 and now_t - last_t >= 0.25:
+                        last_t = now_t
+                        job_update(job_id, status="downloading", progress="%.1f%%" % min(100.0, done_bytes * 100.0 / clen))
+        if not part_path or not part_path.exists() or part_path.stat().st_size < 512:
+            if part_path:
+                part_path.unlink(missing_ok=True)
+            return None
+        os.replace(str(part_path), str(dst))
+        part_path = None
+        if quality == "audio":
+            dst = _convert_audio_file(dst, audio_format or "m4a")
+        job_update(job_id, file=str(dst))
+        return dst
+    except Exception:
+        if part_path:
+            try:
+                part_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return None
+
+
 def _logsafe(s, n=24) -> str:
     """String segura pro log forense: sem quebras/controle e só ASCII — injeção de
     linha no log e UnicodeEncodeError no console cp1252 não derrubam a resposta."""
@@ -1915,6 +2158,21 @@ def run_job(job_id: str, req: dict):
             code, tail, _pct = attempt(fallback, fb_ref, imp)
             if code != 0 and imp and not _is_canceled(job_id):
                 code, tail, _pct = attempt(fallback, fb_ref, False)
+
+        if code != 0 and not _is_canceled(job_id) and not ig_saved() and not req.get("live"):
+            # Páginas simples/independentes sem extrator no yt-dlp: tenta baixar a mídia direto com os cabeçalhos da aba.
+            fb_ref = req.get("fallback_referer") or referer
+            for cand_u, cand_ref in ((fallback, fb_ref), (url, referer)):
+                if not cand_u or _is_canceled(job_id):
+                    continue
+                saved_direct = direct_media_fallback(
+                    job_id, cand_u, out_dir, req.get("title") or "",
+                    cand_ref, ua, cookie_txt if cfg.get("use_cookies", True) else "",
+                    quality, req.get("audio_format") or "m4a",
+                )
+                if saved_direct:
+                    code = 0
+                    break
 
         if compat and quality != "audio" and not _is_canceled(job_id):
             compat_fix(job_id, out_dir, started - 2)
@@ -2668,6 +2926,135 @@ def create_batch(body):
     return batch_id
 
 
+# --------------------------------------------------------------------------- #
+# Entrega para a bandeja nativa de downloads do navegador (chrome.downloads)
+# --------------------------------------------------------------------------- #
+HANDOFFS = {}
+HANDOFF_LOCK = threading.Lock()
+HANDOFF_TTL = 45.0
+_MIME_BY_EXT = {
+    ".mp4": "video/mp4", ".m4v": "video/x-m4v", ".mov": "video/quicktime",
+    ".webm": "video/webm", ".mkv": "video/x-matroska", ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4", ".wav": "audio/wav", ".flac": "audio/flac", ".opus": "audio/ogg",
+}
+
+
+def _restore_handoff_entry(entry: dict):
+    """Se o navegador não concluir a leitura da cópia temporária, devolve o arquivo original intacto."""
+    if not entry or not entry.get("staged") or entry.get("served"):
+        return
+    src = entry.get("src")
+    orig = entry.get("orig")
+    if src and orig and Path(src).is_file() and not Path(orig).exists():
+        try:
+            Path(orig).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(str(src), str(orig))
+        except OSError:
+            pass
+    entry["staged"] = False
+
+
+def _prune_handoffs_locked():
+    now_t = time.time()
+    for tk in [k for k, v in HANDOFFS.items() if now_t - v.get("at", 0) > HANDOFF_TTL]:
+        ent = HANDOFFS.pop(tk, None)
+        _restore_handoff_entry(ent)
+
+
+def prepare_browser_handoff(job_id: str) -> dict:
+    """Prepara tokens únicos para registrar os arquivos concluídos no histórico/bandeja do navegador.
+    Se a pasta de saída já fica dentro de Downloads, move para área temporária para o navegador gravar
+    1 único arquivo sem duplicar; se o navegador falhar, restaura automaticamente."""
+    if not load_cfg().get("browser_history", True):
+        return {"ok": True, "items": [], "disabled": True}
+    with JOBS_LOCK:
+        job = JOBS.get(str(job_id or ""))
+        if not job or job.get("status") != "done" or job.get("import_app"):
+            return {"ok": False, "items": []}
+        if job.get("browser_handed_off"):
+            return {"ok": True, "items": [], "already": True}
+        job["browser_handed_off"] = True
+        job_copy = dict(job)
+
+    files = _job_final_files(job_copy)
+    if not files and job_copy.get("file") and Path(job_copy["file"]).is_file():
+        files = [str(job_copy["file"])]
+    if not files:
+        return {"ok": False, "items": []}
+
+    import secrets
+    dl_dir = _downloads_dir()
+    try:
+        dl_resolved = dl_dir.resolve()
+    except Exception:
+        dl_resolved = None
+
+    items = []
+    with HANDOFF_LOCK:
+        _prune_handoffs_locked()
+        for f_str in files[:8]:
+            fp = Path(f_str)
+            if not fp.is_file():
+                continue
+            token = secrets.token_urlsafe(24)
+            in_downloads = False
+            rel_name = "NoeVFX/" + fp.name
+            if dl_resolved is not None:
+                try:
+                    fp_res = fp.resolve()
+                    if fp_res.is_relative_to(dl_resolved) and fp_res != dl_resolved:
+                        rel_name = fp_res.relative_to(dl_resolved).as_posix()
+                        in_downloads = True
+                except Exception:
+                    in_downloads = False
+
+            src_path = fp
+            staged = False
+            if in_downloads:
+                stage_cand = TMP / ("nvf_ho_" + token + fp.suffix)
+                try:
+                    os.replace(str(fp), str(stage_cand))
+                    src_path = stage_cand
+                    staged = True
+                except OSError:
+                    src_path = fp
+                    staged = False
+
+            entry = {
+                "token": token,
+                "src": src_path,
+                "orig": fp,
+                "staged": staged,
+                "name": fp.name,
+                "rel": rel_name,
+                "at": time.time(),
+                "served": False,
+            }
+            HANDOFFS[token] = entry
+            if staged:
+                def _guard(tk=token):
+                    time.sleep(25.0)
+                    with HANDOFF_LOCK:
+                        ent = HANDOFFS.pop(tk, None)
+                        _restore_handoff_entry(ent)
+                threading.Thread(target=_guard, daemon=True).start()
+            items.append({
+                "token": token,
+                "url": "http://127.0.0.1:%d/handoff/%s" % (PORT, token),
+                "filename": rel_name,
+            })
+    return {"ok": True, "items": items}
+
+
+def restore_browser_handoff(token: str) -> bool:
+    with HANDOFF_LOCK:
+        ent = HANDOFFS.pop(str(token or ""), None)
+        if not ent:
+            return False
+        _restore_handoff_entry(ent)
+        return True
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "NoeVFX/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -2766,8 +3153,63 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def _serve_handoff(self, token: str, head_only: bool = False):
+        if not self._host_ok():
+            self._json(403, {"error": "forbidden"})
+            return
+        with HANDOFF_LOCK:
+            _prune_handoffs_locked()
+            ent = HANDOFFS.get(token)
+            src = Path(ent["src"]) if ent else None
+        if not ent or not src or not src.is_file():
+            self._json(404, {"error": "not found"})
+            return
+        size = src.stat().st_size
+        ctype = _MIME_BY_EXT.get(src.suffix.lower(), "application/octet-stream")
+        safe_disp = re.sub(r'["\\\r\n]', "_", ent["name"])
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(size))
+        self.send_header("Content-Disposition", 'attachment; filename="%s"' % safe_disp)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if head_only:
+            return
+        completed = False
+        try:
+            with open(src, "rb") as fh:
+                while True:
+                    buf = fh.read(262144)
+                    if not buf:
+                        completed = True
+                        break
+                    self.wfile.write(buf)
+        except Exception:
+            completed = False
+        if completed:
+            with HANDOFF_LOCK:
+                cur = HANDOFFS.pop(token, None)
+                if cur:
+                    cur["served"] = True
+                    if cur.get("staged"):
+                        try:
+                            Path(cur["src"]).unlink(missing_ok=True)
+                        except OSError:
+                            pass
+
+    def do_HEAD(self):
+        parsed = urlparse(self.path)
+        if parsed.path.startswith("/handoff/"):
+            self._serve_handoff(parsed.path[len("/handoff/"):].strip("/"), head_only=True)
+            return
+        self.send_response(404)
+        self.end_headers()
+
     def do_GET(self):
         parsed = urlparse(self.path)
+        if parsed.path.startswith("/handoff/"):
+            self._serve_handoff(parsed.path[len("/handoff/"):].strip("/"), head_only=False)
+            return
         level = self._auth(parsed.path)
         if not level:
             self._json(403, {"error": "forbidden"})
@@ -2972,6 +3414,15 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"job_id": job_id, "duplicate": dup,
                              "output_dir": proj["dest"] if proj else (req.get("project_dir") or load_cfg().get("output_dir", "")),
                              "project": proj["project"] if proj else ""})
+            return
+
+        if path == "/handoff":
+            self._json(200, prepare_browser_handoff(str(body.get("job_id") or "")))
+            return
+
+        if path == "/handoff/restore":
+            ok = restore_browser_handoff(str(body.get("token") or ""))
+            self._json(200, {"ok": ok})
             return
 
         if path == "/cancel":

@@ -7,15 +7,15 @@
 
 **Para navegadores Chromium:** Chrome, Edge, Brave, Opera e Vivaldi. Painéis Adobe na edição **for Editors**, para Windows e macOS. O Noe VFX Downloader também funciona no Linux.
 
-> **Versão:** 3.2.2. Baixe os pacotes oficiais em [Releases](https://github.com/noevfx/NoeVFX-downloader/releases). O repositório agora se chama `noevfx-downloader`; os pacotes agora se chamam NoeVFX-Downloader e NoeVFX-Downloader-for-Editors. Para migrar de qualquer versão anterior à 3.2.1, rode o instalador novo por cima uma vez.
+> **Versão:** 3.2.3. Baixe os pacotes oficiais em [Releases](https://github.com/noevfx/NoeVFX-downloader/releases). O repositório agora se chama `noevfx-downloader`; os pacotes agora se chamam NoeVFX-Downloader e NoeVFX-Downloader-for-Editors. Para migrar de qualquer versão anterior à 3.2.1, rode o instalador novo por cima uma vez.
 
 ## Você encontra. O projeto recebe.
 
 <table>
 <tr><th>No navegador</th><th>No Premiere e no After Effects</th></tr>
 <tr>
-<td width="50%"><a href="https://noevfx.github.io/NoeVFX-downloader/navegador.html"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/popup-editors-3.2.2.png" alt="Popup atual: Enviar para o projeto, botões Premiere e After Effects e Links e playlists…"></a></td>
-<td width="50%"><a href="https://noevfx.github.io/NoeVFX-downloader/manual.html"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/painel-adobe-3.2.2.png" alt="Painel Adobe atual com uma lista de links, qualidade, Baixar e importar e resultado de cada vídeo"></a></td>
+<td width="50%"><a href="https://noevfx.github.io/NoeVFX-downloader/navegador.html"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/popup-editors-3.2.3.png" alt="Popup atual: Enviar para o projeto, botões Premiere e After Effects e Links e playlists…"></a></td>
+<td width="50%"><a href="https://noevfx.github.io/NoeVFX-downloader/manual.html"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/painel-adobe-3.2.3.png" alt="Painel Adobe atual com uma lista de links, qualidade, Baixar e importar e resultado de cada vídeo"></a></td>
 </tr>
 <tr><td>Achou uma referência? Use <b>Enviar para o projeto</b>.</td><td>Recebeu uma lista? Cole os links e use <b>Baixar e importar</b>.</td></tr>
 </table>
@@ -35,7 +35,7 @@ O editor precisa estar aberto, com o projeto salvo e o componente Adobe instalad
 <details>
 <summary><b>Veja o botão sobre o player e o menu de envio</b></summary>
 
-<p align="center"><a href="https://noevfx.github.io/NoeVFX-downloader/manual.html#pelo-navegador"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/video-envio-3.2.2.png" width="420" alt="Página web com player, botão do Downloader e menu com os destinos Premiere e After Effects"></a></p>
+<p align="center"><a href="https://noevfx.github.io/NoeVFX-downloader/manual.html#pelo-navegador"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/video-envio-3.2.3.png" width="420" alt="Página web com player, botão do Downloader e menu com os destinos Premiere e After Effects"></a></p>
 
 </details>
 
@@ -53,7 +53,7 @@ Abra **Noe VFX Downloader for Editors** no Premiere ou After Effects. Cole os li
 <details>
 <summary><b>Veja os menus de qualidade e destino</b></summary>
 
-![Links e playlists… com qualidade e destino do projeto](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/varios-links-3.2.2.png)
+![Links e playlists… com qualidade e destino do projeto](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/varios-links-3.2.3.png)
 
 </details>
 
@@ -82,17 +82,17 @@ A pílula azul acompanha o download. Clique na seta para abrir os cards acima de
 
 ### Três lives simultâneas
 
-![Três lives em gravação, com Parar e salvar por card](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/tres-lives-3.2.2.png)
+![Três lives em gravação, com Parar e salvar por card](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/tres-lives-3.2.3.png)
 
 ### Cinco itens: três baixando e dois aguardando
 
-![Fila com três vídeos baixando e dois aguardando](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-cinco-3.2.2.png)
+![Fila com três vídeos baixando e dois aguardando](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-cinco-3.2.3.png)
 
 ### Duas lives, um vídeo e mais um na fila
 
-![Fila mista com duas lives, um vídeo baixando e um aguardando](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-mista-3.2.2.png)
+![Fila mista com duas lives, um vídeo baixando e um aguardando](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-mista-3.2.3.png)
 
-*Capturas da interface 3.2.2 com dados de exemplo. A fila continua no aplicativo local; feche uma gravação com Parar e salvar antes de desligar o computador.*
+*Capturas da interface 3.2.3 com dados de exemplo. A fila continua no aplicativo local; feche uma gravação com Parar e salvar antes de desligar o computador.*
 
 ## Escolha sua edição
 

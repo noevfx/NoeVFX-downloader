@@ -47,7 +47,7 @@ from urllib.request import Request as UrlRequest
 from urllib.request import urlopen as url_open
 from urllib.request import build_opener, HTTPRedirectHandler
 
-VERSION = "3.2.2"
+VERSION = "3.2.3"
 API_VERSION = 2                      # sobe quando o protocolo extensão <-> servidor muda
 AUDIO_FORMATS = {"mp3", "m4a", "wav", "flac", "opus"}
 ADOBE_AUDIO_FORMATS = {"mp3", "m4a", "wav"}
@@ -1946,7 +1946,7 @@ def run_job(job_id: str, req: dict):
             if found:
                 found = sanitize_files([found])[0]
                 n_videos = len(_videos_since(out_dir, started - 2)) if IG_POST_URL_RE.match(url or "") else 1
-                job_update(job_id, status="done", progress="100%", file=str(found), files=n_videos, finished=time.time())
+                job_update(job_id, status="done", progress="100%", file=str(found), files=n_videos, error="", finished=time.time())
             else:
                 if any(re.search(r"Downloading 0 items|0 videos|no video formats found", l or "", re.I) for l in (tail or [])):
                     msg = ("O yt-dlp não achou nenhum vídeo baixável nesse endereço. Se for uma transmissão ao vivo ou um player da matéria, "

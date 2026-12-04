@@ -209,6 +209,11 @@ function rawReq(port, method, p, body, headers = {}) {
         <script>${blobJs}; loadBlob(document.querySelector("video"), 1);
           fetch("/live/master.m3u8?x=1").then(r=>r.text()); fetch("/live/stream-audio_1=96000-video=1320960.m3u8?x=1").then(r=>r.text());</script>`);
     }
+    if (url.startsWith("/hlsx/")) {   // player HLS que separa áudio e imagem (Squarespace e muitos outros)
+      res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
+      if (url.endsWith("/master.m3u8")) return res.end(["#EXTM3U", "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"seg/aac-1-eng.m3u8?sig=1\"", "#EXT-X-STREAM-INF:BANDWIDTH=900000,AUDIO=\"a\"", "seg/h264-640:360.m3u8?sig=1", "#EXT-X-STREAM-INF:BANDWIDTH=3600000,AUDIO=\"a\"", "seg/h264-1920:1080.m3u8?sig=1"].join("\n"));
+      return res.end("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-ENDLIST\n");
+    }
     if (url.startsWith("/live/")) { res.setHeader("Content-Type", "application/vnd.apple.mpegurl"); return res.end("#EXTM3U\n#EXT-X-VERSION:3\n"); }
     // site comum: player dentro de shadow DOM aberto
     return res.end(`<!doctype html><meta charset=utf-8><title>Site comum</title><body style="margin:0;background:#222">
@@ -539,6 +544,14 @@ function rawReq(port, method, p, body, headers = {}) {
     check("selecionar todos alterna sem marcar itens indisponíveis", modes.clear && modes.select);
 
     if (!PANEL_ONLY) {
+    console.log("\n== Player HLS com áudio e imagem separados: a lista mostra só a principal");
+    await page.send("Page.navigate", { url: `https://www.exemplo.test:${fp}/blob` }); await sleep(1500);
+    await page.eval(`(async()=>{for (const u of ["seg/aac-1-eng.m3u8?sig=1","seg/h264-1920:1080.m3u8?sig=1","master.m3u8","seg/h264-640:360.m3u8?sig=1"]) { await fetch("/hlsx/"+u); await new Promise(r=>setTimeout(r,250)); }})()`);
+    await sleep(2500);
+    const hlsList = JSON.parse(await sw.eval("JSON.stringify([...MEM.values()].flat().filter(x => /hlsx/.test(x.url)).map(x => x.url.split('?')[0].split('/hlsx/')[1]))"));
+    info("lista", hlsList);
+    check("HLS separado: só a lista principal fica (sem a faixa só de áudio nem só de imagem)", hlsList.length === 1 && hlsList[0] === "master.m3u8", JSON.stringify(hlsList));
+
     /* ============================ TikTok (SPA) ============================ */
     console.log("\n== Site de página única estilo TikTok (troca de vídeo sem recarregar)");
     await goto(`https://www.tiktok.com:${fp}/`);
@@ -630,9 +643,9 @@ function rawReq(port, method, p, body, headers = {}) {
     try { await Promise.race([sw.eval("chrome.runtime.reload()"), sleep(2500)]); } catch (_) {}
     await sleep(7000);
     const tn = await findNode(".toast");
-    const toastInfo = tn ? await (async () => { const o = await page.send("DOM.resolveNode", { nodeId: tn }); const r = await page.send("Runtime.callFunctionOn", { objectId: o.result.object.objectId, functionDeclaration: "function(){return this.style.display + '|' + this.textContent}", returnByValue: true }); return r.result.result.value; })() : "";
+    const toastInfo = tn ? await (async () => { const o = await page.send("DOM.resolveNode", { nodeId: tn }); const r = await page.send("Runtime.callFunctionOn", { objectId: o.result.object.objectId, functionDeclaration: "function(){const v = getComputedStyle(this).display !== 'none' && this.getClientRects().length > 0; return (v ? 'visivel' : 'oculto') + '|' + this.textContent}", returnByValue: true }); return r.result.result.value; })() : "";
     info("aviso", toastInfo);
-    check("a aba antiga mostra 'atualize esta página (F5)' depois de a extensão ser recarregada", /^block\|/.test(toastInfo) && /F5/.test(toastInfo), toastInfo);
+    check("a aba antiga mostra 'atualize esta página (F5)' depois de a extensão ser recarregada", /^visivel\|/.test(toastInfo) && /F5/.test(toastInfo), toastInfo);
     check("o ícone some na aba antiga (não clica em algo que já não funciona)", !(await fabVisible()));
     }
   } catch (e) {

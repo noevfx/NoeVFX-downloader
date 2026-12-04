@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Service Worker v3.2.2  (noevfx.com)
+   Noe VFX Downloader — Service Worker v3.2.3  (noevfx.com)
    - Detecção persistente (sobrevive à suspensão do service worker)
    - Detecta por extensão de arquivo E pelo tipo do conteúdo (Content-Type)
    - Badge vermelho com número branco = vídeos encontrados na aba
@@ -247,6 +247,52 @@ function pinStreamUrl(tabId, hash) {
   return e.mp4 || (e.hls ? e.hls.replace(/_(\d+w|audio)(\.m3u8)/i, "$2") : "");
 }
 
+/* HLS: a lista PRINCIPAL (master) declara as faixas (#EXT-X-STREAM-INF / #EXT-X-MEDIA). Muitos players separam a faixa só de
+   áudio e a só de imagem (ex.: Squarespace: mpegts-aac-...m3u8 e mpegts-h264-1920:1080.m3u8). Baixar uma delas dá arquivo só com
+   áudio ou só com imagem. Regra geral, sem código por site: a extensão lê a lista; se for principal, as faixas dela saem da lista. */
+const HLS_KIDS = new Map();             // tabId -> Set("origem+caminho" das faixas declaradas por uma principal)
+const HLS_SEEN = new Set();             // listas já lidas (tabId|url)
+const hlsKey = (u) => { try { const x = new URL(u); return x.origin + x.pathname; } catch (_) { return u; } };
+function isHlsKid(tabId, url) { const k = HLS_KIDS.get(tabId); return !!(k && k.has(hlsKey(url))); }
+async function inspectHls(tabId, url) {
+  const key = tabId + "|" + url;
+  if (HLS_SEEN.has(key) || HLS_SEEN.size > 2000) return;
+  HLS_SEEN.add(key);
+  let txt = "";
+  try {
+    const ctl = new AbortController();
+    const tm = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(url, { credentials: "include", cache: "force-cache", signal: ctl.signal });
+    clearTimeout(tm);
+    if (!r.ok) return;
+    txt = (await r.text()).slice(0, 400000);
+  } catch (_) { return; }
+  if (!/^#EXTM3U/.test(txt.trim()) || !/#EXT-X-STREAM-INF/i.test(txt)) return;   // não é principal
+  const kids = HLS_KIDS.get(tabId) || new Set();
+  const lines = txt.split(/\r?\n/);
+  lines.forEach((l, i) => {
+    let u = "";
+    const m = l.match(/URI="([^"]+)"/i);
+    if (m) u = m[1];
+    else if (/^#EXT-X-STREAM-INF/i.test(l)) u = (lines.slice(i + 1).find((x) => x.trim() && !x.startsWith("#")) || "").trim();
+    if (!u) return;
+    try { kids.add(hlsKey(new URL(u, url).href)); } catch (_) {}
+  });
+  kids.delete(hlsKey(url));
+  HLS_KIDS.set(tabId, kids);
+  const list = listOf(tabId);
+  const before = list.length;
+  const keep = list.filter((x) => !kids.has(hlsKey(x.url)));
+  const master = keep.find((x) => x.url === url);
+  if (master) master.hlsMaster = 1;
+  if (keep.length !== before || master) {
+    list.length = 0;
+    keep.forEach((x) => list.push(x));
+    scheduleFlush(tabId);
+    scheduleBadge(tabId);
+  }
+}
+
 function addStream(tabId, url, kind, extra) {
   if (tabId == null || tabId < 0 || !url) return;
   notePinMedia(tabId, url);
@@ -255,6 +301,7 @@ function addStream(tabId, url, kind, extra) {
   if (!(extra && extra.pg)) { try { if (FRAG_HOST_RE.test(new URL(url).hostname)) return; } catch (_) { return; } }
   // veio do padrão de URL: exige extensão de mídia de verdade (evita site.webmanifest etc.)
   if (!kind && !MEDIA_EXT_RE.test(url)) return;
+  if (isHlsKid(tabId, url)) return;                    // faixa (só áudio / só imagem) de uma principal já vista
 
   const list = listOf(tabId);
   const hit = list.find((x) => x.url === url);
@@ -294,6 +341,7 @@ function addStream(tabId, url, kind, extra) {
   // miniatura da página fica UMA vez por aba (THUMB); o item só guarda a sua se for diferente
   if (extra && extra.thumb && extra.thumb !== THUMB.get(tabId)) item.thumb = extra.thumb;
   list.unshift(item);
+  if (/\.m3u8(\?|#|$)/i.test(url)) inspectHls(tabId, url);
   if (list.length > MAX_STREAMS) list.length = MAX_STREAMS;
   scheduleFlush(tabId);
   scheduleBadge(tabId);
@@ -316,6 +364,7 @@ function setThumb(tabId, thumb, title) {
 }
 
 function clearTab(tabId) {
+  HLS_KIDS.delete(tabId);
   PIN_MEDIA.delete(tabId);
   MEM.delete(tabId);
   THUMB.delete(tabId);

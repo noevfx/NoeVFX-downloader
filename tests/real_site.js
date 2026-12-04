@@ -124,6 +124,7 @@ function rawReq(port, method, p, body, headers = {}) {
     log("ícone da extensão apareceu:", !!(await findNode(".fab")));
     const msgs = await rec();
     const seen = new Map(); for (const m of msgs) for (const it of m.items || []) seen.set(it.url, it);
+    console.log("\nlista do popup (guardada na extensão):", await sw.eval("JSON.stringify([...MEM.values()].flat().map(x => (x.hlsMaster ? '[principal] ' : '') + x.url.split('?')[0].slice(-60)))"));
     log("\nitens que a extensão publicou na lista:"); for (const it of seen.values()) log("  -", it.kind, (process.env.FULLURL ? it.url : it.url.slice(0, 260)), "| thumb:", it.th, "| pri:", it.pri);
     if (!seen.size) log("  (nenhum)");
 

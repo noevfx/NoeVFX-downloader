@@ -6,6 +6,20 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [3.2.3] — 2026-11-18
+
+- **Sites com player HLS que separa áudio e imagem** (ex.: Squarespace e muitas páginas independentes): a lista mostrava as faixas soltas 
+  (`...aac...m3u8` só com áudio, `...h264-1920:1080.m3u8` só com imagem) e baixar a primeira dava um MP4 só com áudio. Agora a extensão lê 
+  a lista HLS: quando é a **principal** (`#EXT-X-STREAM-INF`), as faixas que ela declara saem da lista e fica só a principal, que baixa
+  completa (vídeo + áudio). Regra geral, sem código por site.
+- Download que terminou bem depois de uma nova tentativa não mostra mais o erro da primeira tentativa.
+- Teste do aviso "atualize esta página" acompanha o novo jeito de mostrar avisos (pilha de downloads).
+
+Testado: página real do Squarespace (lista só com a principal; download 1080p H.264 + AAC, 2:56) e teste novo com player HLS separado;
+87 checagens no navegador e 58 testes do servidor.
+
+---
+
 ## [3.2.2] — 2026-11-16
 
 - Pílulas azuis por download, pilha aberta por clique, botões alinhados e confirmação individual de salvar/cancelar, com saída animada.

@@ -12,7 +12,7 @@
   })();
   const APP = HOST === "AEFT" ? "aftereffects" : "premiere";
   const APP_NAME = APP === "aftereffects" ? "After Effects" : "Premiere Pro";
-  const VERSION = "3.2.5";
+  const VERSION = "3.2.6";
 
   function tokenPath() {
     if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || "", "NoeVFXDownloader", "server", "panel_token.txt");

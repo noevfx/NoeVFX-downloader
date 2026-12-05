@@ -6,6 +6,15 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [3.2.6] — 2026-12-05
+
+- **Popup corrigido (miniaturas e botão Baixar):** adicionados os estilos completos de `.stream-item`, `.thumb` (`64×36`), `.thumb-ph`, `.stream-btn` e `.job-item`, corrigindo o bug da 3.2.5 que deixava as miniaturas gigantes e o botão Baixar sem estilo.
+- **Servidor local mais estável (fim do "Offline" após atualizar):** o reinício automático passa a usar `--replace` com encerramento limpo e retentativas automáticas de abertura da porta `8765`, evitando que o servidor morra por corrida de porta no Windows.
+- **Histórico de downloads compatível com todos os Chromium:** estado dos downloads acompanhados persistido em `chrome.storage.session` (sobrevive à hibernação do Service Worker MV3), fallback automático de subpasta para nome simples em navegadores mais restritos, cabeçalho RFC 5987 e `Accept-Ranges: none` para não quebrar em navegadores com download paralelo.
+- **Página inicial e feeds do YouTube no popup:** na home, inscrições, busca e canais do YouTube, o popup passa a listar automaticamente os vídeos visíveis na página com miniatura e título prontos para baixar.
+
+---
+
 ## [3.2.5] — 2026-12-04
 
 - **Alinhamento integral de design e mecânica com o A2R Link v0.2.0:** superfícies em grafite-zinco (`#18181B`) com luz ambiente radial superior, cartões em degradê (`#232329 → #1D1D22`) com brilho especular no topo, poços afundados (`#0F0F12`), botão principal em azul real (`#3B82F6 → #2563EB`) com varredura de brilho e controles segmentados `.chaves` / `.trilho` com cápsula deslizante por mola (`cubic-bezier(0.22, 1, 0.36, 1)`) para Tipo, Qualidade, Destino, Codec e modo Compacto/Completo — além de auto-atualização também direto pelo cabeçalho do painel Adobe.

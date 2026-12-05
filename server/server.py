@@ -42,12 +42,12 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 from urllib.request import Request as UrlRequest
 from urllib.request import urlopen as url_open
 from urllib.request import build_opener, HTTPRedirectHandler
 
-VERSION = "3.2.5"
+VERSION = "3.2.6"
 API_VERSION = 2                      # sobe quando o protocolo extensão <-> servidor muda
 AUDIO_FORMATS = {"mp3", "m4a", "wav", "flac", "opus"}
 ADOBE_AUDIO_FORMATS = {"mp3", "m4a", "wav"}
@@ -3166,11 +3166,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         size = src.stat().st_size
         ctype = _MIME_BY_EXT.get(src.suffix.lower(), "application/octet-stream")
-        safe_disp = re.sub(r'["\\\r\n]', "_", ent["name"])
+        ascii_disp = re.sub(r'[^A-Za-z0-9._ -]+', "_", ent["name"]).strip(" .") or ("video" + (src.suffix or ".mp4"))
+        utf8_disp = quote(ent["name"], safe="")
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(size))
-        self.send_header("Content-Disposition", 'attachment; filename="%s"' % safe_disp)
+        self.send_header("Accept-Ranges", "none")
+        self.send_header("Content-Disposition", 'attachment; filename="%s"; filename*=UTF-8\'\'%s' % (ascii_disp, utf8_disp))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         if head_only:
@@ -3188,14 +3190,19 @@ class Handler(BaseHTTPRequestHandler):
             completed = False
         if completed:
             with HANDOFF_LOCK:
-                cur = HANDOFFS.pop(token, None)
-                if cur:
+                cur = HANDOFFS.get(token)
+                if cur and not cur.get("served"):
                     cur["served"] = True
-                    if cur.get("staged"):
-                        try:
-                            Path(cur["src"]).unlink(missing_ok=True)
-                        except OSError:
-                            pass
+                    def _cleanup(tk=token):
+                        time.sleep(20.0)
+                        with HANDOFF_LOCK:
+                            item = HANDOFFS.pop(tk, None)
+                            if item and item.get("staged"):
+                                try:
+                                    Path(item["src"]).unlink(missing_ok=True)
+                                except OSError:
+                                    pass
+                    threading.Thread(target=_cleanup, daemon=True).start()
 
     def do_HEAD(self):
         parsed = urlparse(self.path)
@@ -3790,36 +3797,51 @@ def update_apply() -> dict:
 
 
 def _restart_self():
-    """Fecha a porta e sobe o servidor novo (mesmo Python, mesmo arquivo já trocado), desligado deste processo."""
+    """Fecha a porta com folga e sobe o servidor novo com --replace, evitando corrida na porta 8765."""
     time.sleep(1.0)                                  # deixa a resposta do /update/apply chegar na extensão
     try:
         if HTTPD is not None:
+            threading.Thread(target=HTTPD.shutdown, daemon=True).start()
+            time.sleep(0.2)
             HTTPD.server_close()
     except Exception:
         pass
     try:
+        args = [a for a in sys.argv[1:] if a != "--replace"] + ["--replace"]
         kw = {"cwd": str(BASE), "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
         if IS_WIN:
             kw["creationflags"] = 0x00000008 | 0x00000200 | NO_WINDOW        # DETACHED_PROCESS | NEW_PROCESS_GROUP | sem janela
         else:
             kw["start_new_session"] = True
-        subprocess.Popen([sys.executable, str(BASE / "server.py")] + sys.argv[1:], **kw)
+        subprocess.Popen([sys.executable, str(BASE / "server.py")] + args, **kw)
     finally:
-        time.sleep(0.3)
+        time.sleep(0.25)
         os._exit(0)
 
 
 def main():
     global HTTPD
-    if already_running():
+    replacing = "--replace" in sys.argv[1:]
+    if not replacing and already_running():
         print("[NOÉ VFX] Já existe um servidor rodando na porta %d." % PORT, flush=True)
         return 0
     if not exe_path("yt-dlp"):
         print("[NOÉ VFX] AVISO: yt-dlp não encontrado. Rode o instalador.", flush=True)
-    try:
-        httpd = QuietServer((HOST, PORT), Handler)
-    except OSError as exc:
-        print("[NOÉ VFX] Porta %d ocupada (%s). Já deve haver um servidor rodando." % (PORT, exc), flush=True)
+    httpd = None
+    last_exc = None
+    max_tries = 30 if replacing else 12
+    for _ in range(max_tries):
+        try:
+            httpd = QuietServer((HOST, PORT), Handler)
+            break
+        except OSError as exc:
+            last_exc = exc
+            if not replacing and already_running():
+                print("[NOÉ VFX] Já existe um servidor rodando na porta %d." % PORT, flush=True)
+                return 0
+            time.sleep(0.35)
+    if httpd is None:
+        print("[NOÉ VFX] Porta %d ocupada (%s). Já deve haver um servidor rodando." % (PORT, last_exc), flush=True)
         return 1
     HTTPD = httpd
     panel_token()                       # o painel do Premiere/AE lê esta chave do disco

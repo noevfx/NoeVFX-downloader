@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Service Worker v3.2.5  (noevfx.com)
+   Noe VFX Downloader — Service Worker v3.2.6  (noevfx.com)
    - Detecção persistente (sobrevive à suspensão do service worker)
    - Detecta por extensão de arquivo E pelo tipo do conteúdo (Content-Type)
    - Badge vermelho com número branco = vídeos encontrados na aba
@@ -534,11 +534,70 @@ function pickBestMediaStream(list, pageUrl) {
   return cands[0].url;
 }
 
+function persistTrayState() {
+  if (!SESSION) return;
+  try {
+    SESSION.set({
+      nvf_tray_jobs: [...WATCHED_JOBS].slice(-100),
+      nvf_tray_batches: [...WATCHED_BATCHES].slice(-30),
+      nvf_tray_done: [...HANDED_OFF].slice(-200)
+    }).catch(() => {});
+  } catch (_) {}
+}
+
+let trayHydrated = false;
+async function hydrateTrayState() {
+  if (trayHydrated || !SESSION) return;
+  trayHydrated = true;
+  try {
+    const d = await SESSION.get(["nvf_tray_jobs", "nvf_tray_batches", "nvf_tray_done"]);
+    (d.nvf_tray_jobs || []).forEach((id) => WATCHED_JOBS.add(String(id)));
+    (d.nvf_tray_batches || []).forEach((id) => WATCHED_BATCHES.add(String(id)));
+    (d.nvf_tray_done || []).forEach((id) => HANDED_OFF.add(String(id)));
+    if (WATCHED_JOBS.size || WATCHED_BATCHES.size) ensureTrayPoll();
+  } catch (_) {}
+}
+hydrateTrayState();
+
+function sanitizeTrayFilename(raw) {
+  const parts = String(raw || "video.mp4")
+    .replace(/\\/g, "/")
+    .split("/")
+    .map((seg) => seg.replace(/[<>:"|?*\x00-\x1f]/g, "_").replace(/^\.+|\.+$/g, "").trim())
+    .filter((seg) => seg && seg !== "." && seg !== "..");
+  if (!parts.length) return "video.mp4";
+  const base = parts[parts.length - 1];
+  return parts.length > 1 ? parts.slice(-2).join("/") : base;
+}
+
+function downloadViaBrowser(opts) {
+  return new Promise((resolve, reject) => {
+    try {
+      const maybe = chrome.downloads.download(opts, (dlId) => {
+        if (chrome.runtime && chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message || "download error"));
+        } else if (typeof dlId === "number") {
+          resolve(dlId);
+        } else {
+          reject(new Error("download not started"));
+        }
+      });
+      if (maybe && typeof maybe.then === "function") {
+        maybe.then((id) => { if (typeof id === "number") resolve(id); }, reject);
+      }
+    } catch (e) {
+      reject(e);
+    }
+  });
+}
+
 async function handoffJobToTray(jobId) {
+  await hydrateTrayState();
   const id = String(jobId || "");
   if (!id || HANDED_OFF.has(id)) return;
   HANDED_OFF.add(id);
   if (HANDED_OFF.size > 400) HANDED_OFF.delete(HANDED_OFF.values().next().value);
+  persistTrayState();
   if (!chrome.downloads || typeof chrome.downloads.download !== "function") return;
   const cfg = await getConfig();
   if (cfg && cfg.browser_history === false) return;
@@ -550,41 +609,50 @@ async function handoffJobToTray(jobId) {
   if (!r.ok || !r.data || !Array.isArray(r.data.items)) return;
   for (const it of r.data.items) {
     if (!it || !isHttp(it.url)) continue;
-    try {
-      await chrome.downloads.download({
-        url: it.url,
-        filename: String(it.filename || "NoeVFX/video.mp4").replace(/^\/+/, ""),
-        conflictAction: "uniquify",
-        saveAs: false
-      });
-    } catch (_) {
-      if (it.token) {
-        fetchJson(SERVER + "/handoff/restore", {
-          method: "POST",
-          headers: HDRS,
-          body: JSON.stringify({ token: it.token })
-        }, 5000).catch(() => {});
-      }
+    const cleanName = sanitizeTrayFilename(it.filename || "NoeVFX/video.mp4");
+    const bareName = cleanName.split("/").pop() || "video.mp4";
+    let ok = false;
+    for (const candidate of (cleanName !== bareName ? [cleanName, bareName] : [bareName])) {
+      try {
+        await downloadViaBrowser({
+          url: it.url,
+          filename: candidate,
+          conflictAction: "uniquify",
+          saveAs: false
+        });
+        ok = true;
+        break;
+      } catch (_) {}
+    }
+    if (!ok && it.token) {
+      fetchJson(SERVER + "/handoff/restore", {
+        method: "POST",
+        headers: HDRS,
+        body: JSON.stringify({ token: it.token })
+      }, 5000).catch(() => {});
     }
   }
 }
 
 function inspectJobsForTray(jobs) {
   if (!Array.isArray(jobs)) return;
+  let changed = false;
   for (const j of jobs) {
     if (!j || !j.id) continue;
     if (j.status === "done" && !j.import_app) {
-      WATCHED_JOBS.delete(j.id);
+      if (WATCHED_JOBS.delete(j.id)) changed = true;
       handoffJobToTray(j.id);
     } else if (j.status === "error" || j.status === "canceled") {
-      WATCHED_JOBS.delete(j.id);
+      if (WATCHED_JOBS.delete(j.id)) changed = true;
     }
   }
+  if (changed) persistTrayState();
 }
 
 function ensureTrayPoll() {
   if (trayTimer) return;
   trayTimer = setInterval(async () => {
+    await hydrateTrayState();
     if (!WATCHED_JOBS.size && !WATCHED_BATCHES.size) {
       clearInterval(trayTimer);
       trayTimer = null;
@@ -598,7 +666,7 @@ function ensureTrayPoll() {
         for (const jid of [...WATCHED_JOBS]) {
           if (!known.has(jid)) {
             const st = await fetchJson(SERVER + "/status?id=" + encodeURIComponent(jid), { headers: HDRS }, 4000);
-            if (!st.ok || !st.data) WATCHED_JOBS.delete(jid);
+            if (!st.ok || !st.data) { WATCHED_JOBS.delete(jid); persistTrayState(); }
             else inspectJobsForTray([st.data]);
           }
         }
@@ -606,11 +674,11 @@ function ensureTrayPoll() {
     }
     for (const bid of [...WATCHED_BATCHES]) {
       const br = await fetchJson(SERVER + "/batch?id=" + encodeURIComponent(bid), { headers: HDRS }, 5000);
-      if (!br.ok || !br.data) { WATCHED_BATCHES.delete(bid); continue; }
+      if (!br.ok || !br.data) { WATCHED_BATCHES.delete(bid); persistTrayState(); continue; }
       for (const it of br.data.items || []) {
         if (it && it.job_id && it.status === "done" && !it.import_app) handoffJobToTray(it.job_id);
       }
-      if (br.data.finished) WATCHED_BATCHES.delete(bid);
+      if (br.data.finished) { WATCHED_BATCHES.delete(bid); persistTrayState(); }
     }
   }, 1400);
 }
@@ -618,12 +686,14 @@ function ensureTrayPoll() {
 function watchJobForTray(jobId) {
   if (!jobId) return;
   WATCHED_JOBS.add(String(jobId));
+  persistTrayState();
   ensureTrayPoll();
 }
 
 function watchBatchForTray(batchId) {
   if (!batchId) return;
   WATCHED_BATCHES.add(String(batchId));
+  persistTrayState();
   ensureTrayPoll();
 }
 

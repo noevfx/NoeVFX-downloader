@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Content Script v3.2.5  (noevfx.com)
+   Noe VFX Downloader — Content Script v3.2.6  (noevfx.com)
    - Ícone flutuante sobre QUALQUER <video> (Shadow DOM, sem conflito)
    - Arrastável dentro da área do vídeo (posição salva por site)
    - Some sozinho após 2 s com o mouse parado
@@ -1359,10 +1359,35 @@
       });
     } catch (_) {}
 
-    // Página de vídeo do YouTube: o vídeo entra SEMPRE na lista (antes só entrava se a URL tivesse algo além de
-    // "watch?v=...", e na URL limpa o popup ficava com "0 vídeos detectados" e sem miniatura).
+    // Página de vídeo do YouTube: o vídeo entra SEMPRE na lista.
+    // Na página inicial / inscrições / busca / canal do YouTube (sem ?v=), lista os cards visíveis para baixar pelo popup.
     const yv = ytId();
-    if (yv) push(`https://www.youtube.com/watch?v=${yv}`, "YouTube");
+    if (yv) {
+      push(`https://www.youtube.com/watch?v=${yv}`, "YouTube");
+    } else if (isYT()) {
+      try {
+        let added = 0;
+        document.querySelectorAll(YT_CARD_SEL).forEach((card) => {
+          if (added >= 30) return;
+          const r = card.getBoundingClientRect();
+          if (r.width < 120 || r.height < 80) return;
+          const link = card.querySelector("a[href*='/watch?v='], a[href*='/shorts/']");
+          if (!link) return;
+          const href = link.getAttribute("href") || "";
+          const m = href.match(/(?:[?&]v=|\/shorts\/)([A-Za-z0-9_-]{8,15})/);
+          if (!m) return;
+          const id = m[1];
+          const url = `https://www.youtube.com/watch?v=${id}`;
+          if (seen.has(url)) return;
+          const tEl = card.querySelector("#video-title, #video-title-link, h3 a, .yt-lockup-metadata-view-model-wiz__title, a.shortsLockupViewModelHostEndpoint");
+          const title = ((tEl && (tEl.getAttribute("title") || tEl.textContent)) || link.getAttribute("title") || "YouTube").replace(/\s+/g, " ").trim();
+          const img = card.querySelector("img[src^='http']");
+          const cardThumb = (img && img.src && !/\/s\.ytimg\.com\/|pixel|blank/i.test(img.src)) ? img.src : `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+          push(url, "YouTube", cardThumb, title, 1);
+          added++;
+        });
+      } catch (_) {}
+    }
 
     return { items, thumb, count: items.length };
   }

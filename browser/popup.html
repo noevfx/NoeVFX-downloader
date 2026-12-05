@@ -672,41 +672,70 @@
       line-height: 1.45;
     }
 
-    .stream, .job {
+    .stream-item {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 7px 9px;
-      border-radius: 8px;
+      gap: 9px;
+      padding: 7px 8px;
+      border-radius: 9px;
       background: var(--console);
       border: 1px solid var(--border-sub);
+      transition: border-color 150ms ease, background 150ms ease;
     }
-    .stream .thumb {
-      width: 46px;
-      height: 28px;
-      border-radius: 5px;
+    .stream-item:hover {
+      border-color: var(--border-hi);
+      background: #16161B;
+    }
+    .stream-item .thumb {
+      width: 64px;
+      height: 36px;
+      flex: 0 0 64px;
+      border-radius: 6px;
       object-fit: cover;
       background: var(--sunk);
-      flex-shrink: 0;
+      border: 1px solid var(--border-sub);
+      display: block;
     }
-    .stream .meta, .job .meta { flex: 1; min-width: 0; }
-    .stream .name, .job .name {
+    .stream-item .thumb-ph {
+      width: 64px;
+      height: 36px;
+      flex: 0 0 64px;
+      border-radius: 6px;
+      background: var(--sunk);
+      border: 1px solid var(--border-sub);
+      color: var(--faint);
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-transform: uppercase;
+    }
+    .stream-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .stream-name {
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 600;
       color: var(--text);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .stream .sub, .job .sub {
+    .stream-sub {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
       font-size: 10px;
       color: var(--faint);
-      margin-top: 1px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
-    .stream .kind {
+    .stream-tag {
       font-family: var(--font-mono);
       font-size: 9px;
       font-weight: 600;
@@ -714,49 +743,89 @@
       border-radius: 4px;
       color: #93C5FD;
       background: var(--accent-soft);
-      margin-right: 4px;
+      border: 1px solid var(--accent-border);
+      flex: none;
     }
-    .stream .dl {
-      height: 26px;
-      padding: 0 10px;
-      border-radius: 6px;
+    .stream-url {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--faint);
+    }
+    .stream-btn {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 7px;
       border: 0;
       background: linear-gradient(180deg, var(--accent-from) 0%, var(--accent-to) 100%);
-      box-shadow: var(--specular-strong);
+      box-shadow: var(--specular-strong), 0 2px 8px var(--accent-glow);
       color: #fff;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       flex: none;
+      white-space: nowrap;
+      transition: filter 150ms ease, transform 150ms var(--spring);
     }
-    .job .bar {
+    .stream-btn:hover:not(:disabled) { filter: brightness(1.08); }
+    .stream-btn:active:not(:disabled) { transform: scale(0.97); }
+    .stream-btn:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
+    .stream-btn.j-x {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      background: var(--card-grad);
+      border: 1px solid var(--border);
+      box-shadow: var(--specular-top);
+      color: var(--muted);
+    }
+    .stream-btn.j-x:hover {
+      border-color: var(--danger-bd);
+      color: var(--danger);
+      background: var(--danger-bg);
+    }
+    .job-item .j-stage {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+    .job-item .j-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--danger);
+      font-weight: 700;
+      font-size: 9.5px;
+    }
+    .job-item .j-live i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--danger);
+    }
+    .job-item .j-txt {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .job-item .j-bar {
       height: 3px;
-      margin-top: 5px;
+      margin-top: 4px;
       border-radius: 99px;
       background: rgba(255, 255, 255, 0.08);
       overflow: hidden;
     }
-    .job .bar i {
+    .job-item .j-bar i {
       display: block;
       height: 100%;
       width: 0;
       background: linear-gradient(90deg, var(--accent-from), var(--accent-to));
-    }
-    .job .x, .job .stop {
-      height: 24px;
-      padding: 0 7px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--card-grad);
-      color: var(--muted);
-      font-size: 10.5px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .job .x:hover, .job .stop:hover {
-      border-color: var(--danger-bd);
-      color: var(--danger);
-      background: var(--danger-bg);
+      transition: width 0.25s ease;
     }
 
     /* ---------- cartão de atualização ---------- */
@@ -992,7 +1061,7 @@
   <footer>
     <div id="status" data-i18n="ready" role="status" aria-live="polite"></div>
     <button id="cancelBtn" class="mini-btn" type="button" hidden data-i18n="cancel" data-i18n-title="cancelTip"></button>
-    <button id="ver" class="ver-btn" type="button" data-i18n-title="updTip">v3.2.5</button>
+    <button id="ver" class="ver-btn" type="button" data-i18n-title="updTip">v3.2.6</button>
     <a class="mail" href="mailto:labs@noevfx.com" title="labs@noevfx.com">labs@noevfx.com</a>
   </footer>
 

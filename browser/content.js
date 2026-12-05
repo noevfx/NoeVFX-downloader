@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Content Script v3.2.9  (noevfx.com)
+   Noe VFX Downloader — Content Script v3.2.10  (noevfx.com)
    - Ícone flutuante sobre QUALQUER <video> (Shadow DOM, sem conflito)
    - Arrastável dentro da área do vídeo (posição salva por site)
    - Some sozinho após 2 s com o mouse parado
@@ -1213,6 +1213,33 @@
       .observe({ type: "resource", buffered: true });
   } catch (_) {}
 
+  /* Calcula quanto do elemento está realmente visível na viewport (0..1).
+     Evita capturar vídeos pré-carregados acima/abaixo da dobra em feeds infinitos (Instagram, TikTok, X, YouTube). */
+  function visibleRatio(el) {
+    if (!el || !el.getBoundingClientRect) return 0;
+    const r = el.getBoundingClientRect();
+    if (r.width < 120 || r.height < 80) return 0;
+    const visH = Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+    const visW = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0));
+    if (visW < 80 || visH < 60) return 0;
+    return (visH * visW) / (r.height * r.width);
+  }
+
+  /* Ordena elementos de vídeo visíveis: primeiro o que está tocando, depois o mais próximo do centro da tela. */
+  function visibleFeedVideos(vids) {
+    const cy = innerHeight / 2;
+    return vids
+      .map((v) => {
+        const ratio = visibleRatio(v);
+        const r = v.getBoundingClientRect();
+        const playing = !v.paused && v.readyState >= 2;
+        const dist = Math.abs((r.top + r.bottom) / 2 - cy);
+        return { v, ratio, playing, dist };
+      })
+      .filter((x) => x.ratio >= 0.35 || (x.playing && x.ratio >= 0.15))
+      .sort((a, b) => (b.playing - a.playing) || (b.ratio - a.ratio) || (a.dist - b.dist));
+  }
+
   function scan() {
     let thumb = state.thumb;
     if (!thumb && !isIG() && !isTT()) {      // no Instagram cada vídeo tem a própria miniatura (a do og:image é a mesma para todos)
@@ -1251,13 +1278,11 @@
     });
 
     if (isIG()) {
-      vids.forEach((v) => {
-        const r = v.getBoundingClientRect();
-        if (r.width < 120 || r.height < 120) return;
+      const active = visibleFeedVideos(vids);
+      active.forEach(({ v }, idx) => {
         const u = igPostUrl(v);
         const own = frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : "");
-        const inView = r.bottom > 80 && r.top < innerHeight - 80;
-        if (u) push(u, "Instagram", own, igTitle(v), (!v.paused || inView) ? 2 : 1);
+        if (u) push(u, "Instagram", own, igTitle(v), idx === 0 ? 2 : 1);
       });
     }
     if (/(^|\.)player\.vimeo\.com$/.test(location.hostname) && /^\/video\/\d+/.test(location.pathname)) {
@@ -1278,17 +1303,13 @@
       }
     }
     if (isX()) {
-      vids.forEach((v) => {
-        const r = v.getBoundingClientRect();
-        if (r.width < 120 || r.height < 120) return;
+      visibleFeedVideos(vids).forEach(({ v }, idx) => {
         const u = xTweetUrl(v);
-        if (u) push(u, "X", frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : ""), xTitle(v), v.paused ? 1 : 2);
+        if (u) push(u, "X", frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : ""), xTitle(v), idx === 0 ? 2 : 1);
       });
     }
     if (isTT()) {
-      vids.forEach((v) => {
-        const r = v.getBoundingClientRect();
-        if (r.width < 120 || r.height < 120) return;
+      visibleFeedVideos(vids).forEach(({ v }, idx) => {
         const u = ttPostUrl(v);
         if (!u) return;
         let own = frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : "");
@@ -1297,25 +1318,23 @@
           if (c === "") return;                  // buscando a miniatura: entra quando chegar
           own = c === "-" ? "" : c;
         }
-        push(u, "TikTok", own, document.title, v.paused ? 1 : 2);
+        push(u, "TikTok", own, document.title, idx === 0 ? 2 : 1);
       });
     }
     if (isLI()) {
-      vids.forEach(v => {
+      visibleFeedVideos(vids).forEach(({ v }, idx) => {
         const u = liPostUrl(v), media = liMedia(v);
         if (!u && !media) return;
-        push(u || media, "LinkedIn", frameOf(v) || v.poster || "", document.title, v.paused ? 1 : 2);
+        push(u || media, "LinkedIn", frameOf(v) || v.poster || "", document.title, idx === 0 ? 2 : 1);
         const item = items.find(i => i.url === (u || media));
         if (item && u && media) item.fallbackStream = media;
         if (item && liManifest(v)) item.linkedinManifest = liManifest(v);
       });
     }
     if (isFB()) {
-      vids.forEach((v) => {
-        const r = v.getBoundingClientRect();
-        if (r.width < 120 || r.height < 120) return;
+      visibleFeedVideos(vids).forEach(({ v }, idx) => {
         const u = fbVideoUrl(v);
-        if (u) push(u, "Facebook", frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : ""), fbTitle(v), v.paused ? 1 : 2);
+        if (u) push(u, "Facebook", frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : ""), fbTitle(v), idx === 0 ? 2 : 1);
       });
     }
     if (isPin()) {
@@ -1385,17 +1404,13 @@
     } else if (isYT()) {
       try {
         const cards = Array.from(document.querySelectorAll(YT_CARD_SEL));
-        // Prioriza os cards visíveis na tela (viewport) e limita a no máximo 10 vídeos mais recentes
-        const ordered = cards
-          .map((card) => {
-            const r = card.getBoundingClientRect();
-            const vis = r.width >= 120 && r.height >= 80 && r.bottom > 0 && r.top < innerHeight;
-            return { card, r, vis };
-          })
-          .filter((x) => x.r.width >= 120 && x.r.height >= 80)
-          .sort((a, b) => (b.vis - a.vis));
+        // Captura SOMENTE os cards realmente visíveis na tela, em ordem visual (cima->baixo, esquerda->direita)
+        const visibleCards = cards
+          .map((card) => ({ card, r: card.getBoundingClientRect(), ratio: visibleRatio(card) }))
+          .filter((x) => x.ratio >= 0.35)
+          .sort((a, b) => (Math.round(a.r.top / 40) - Math.round(b.r.top / 40)) || (a.r.left - b.r.left));
         let added = 0;
-        for (const { card, vis } of ordered) {
+        for (const { card } of visibleCards) {
           if (added >= 10) break;
           const link = card.querySelector("a[href*='/watch?v='], a[href*='/shorts/']");
           if (!link) continue;
@@ -1414,7 +1429,7 @@
           const title = String(rawTitle).replace(/\s+/g, " ").trim().slice(0, 120) || "YouTube";
           const img = card.querySelector("img[src^='http']");
           const cardThumb = (img && img.src && !/\/s\.ytimg\.com\/|pixel|blank/i.test(img.src)) ? img.src : `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
-          push(url, "YouTube", cardThumb, title, vis ? 2 : 1);
+          push(url, "YouTube", cardThumb, title, added === 0 ? 2 : 1);
           added++;
         }
       } catch (_) {}

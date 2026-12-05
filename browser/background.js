@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Service Worker v3.2.9  (noevfx.com)
+   Noe VFX Downloader — Service Worker v3.2.10  (noevfx.com)
    - Detecção persistente (sobrevive à suspensão do service worker)
    - Detecta por extensão de arquivo E pelo tipo do conteúdo (Content-Type)
    - Badge vermelho com número branco = vídeos encontrados na aba
@@ -358,7 +358,7 @@ function addStream(tabId, url, kind, extra) {
     if (hitIdx > 0 && extra && (extra.pri || 0) >= 2) {
       list.splice(hitIdx, 1);
       list.unshift(hit);
-      hit.ts = now();
+      hit.ts = ++STREAM_SEQ;
       changed = true;
     }
     if (changed) scheduleFlush(tabId);
@@ -377,7 +377,7 @@ function addStream(tabId, url, kind, extra) {
     url,
     kind: kind || classify(url),
     group,
-    ts: now(),
+    ts: ++STREAM_SEQ,
     title: (extra && extra.title) || PAGE_TITLE.get(tabId) || ""
   };
   if (byType) item.ct = 1;
@@ -409,6 +409,21 @@ function setThumb(tabId, thumb, title) {
     list.forEach((x) => { if (!x.title) { x.title = ti; changed = true; } });
   }
   if (changed) scheduleFlush(tabId);
+}
+
+let STREAM_SEQ = 0;
+function ingestBatch(tabId, items, frameRef) {
+  if (tabId == null || !Array.isArray(items) || !items.length) return;
+  const batch = items.slice(0, 120);
+  const activeUrls = new Set(batch.filter((it) => it && (it.pri || 0) >= 2).map((it) => it.url));
+  if (activeUrls.size) {
+    listOf(tabId).forEach((x) => { if (!activeUrls.has(x.url) && (x.pri || 0) > 1) x.pri = 1; });
+  }
+  // Insere de trás para frente: o item #0 (mais ativo/central) fica no índice 0 (topo da pilha)
+  for (let i = batch.length - 1; i >= 0; i--) {
+    const it = batch[i];
+    if (it) addStream(tabId, it.url, it.kind, frameRef ? { ...it, ref: frameRef } : it);
+  }
 }
 
 function clearTab(tabId) {
@@ -840,21 +855,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // vindo de um iframe (player embutido): o Referer certo é o do iframe
         let frameRef = "";
         if (sender.frameId && isHttp(sender.url)) frameRef = sender.url.slice(0, 2000);
-        if (Array.isArray(msg.items)) {
-          const batch = msg.items.slice(0, 120);
-          // Se algum item deste lote está ativo/tocando agora (pri >= 2), rebaixa pri dos antigos
-          // para que vídeos velhos nunca fiquem presos acima do vídeo atual.
-          const hasActive = batch.some((it) => it && (it.pri || 0) >= 2);
-          if (hasActive) {
-            const activeUrls = new Set(batch.filter((it) => it && (it.pri || 0) >= 2).map((it) => it.url));
-            listOf(ownTab).forEach((x) => { if (!activeUrls.has(x.url) && (x.pri || 0) > 1) x.pri = 1; });
-          }
-          // Insere de trás para frente para que o 1º item do lote fique no topo (addStream usa unshift)
-          for (let i = batch.length - 1; i >= 0; i--) {
-            const it = batch[i];
-            if (it) addStream(ownTab, it.url, it.kind, { ...it, ref: frameRef });
-          }
-        }
+        if (Array.isArray(msg.items)) ingestBatch(ownTab, msg.items, frameRef);
         return { ok: true, count: listOf(ownTab).length };
       }
 
@@ -906,10 +907,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         if (res && Array.isArray(res.items)) {
           if (res.thumb) setThumb(tabId, res.thumb, res.title);
-          for (let i = res.items.length - 1; i >= 0; i--) {
-            const it = res.items[i];
-            if (it) addStream(tabId, it.url, it.kind, it);
-          }
+          ingestBatch(tabId, res.items, "");
         }
         return {
           ok: true,

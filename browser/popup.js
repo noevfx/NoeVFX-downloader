@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Popup v3.2.9 (i18n pt/en)
+   Noe VFX Downloader — Popup v3.2.10 (i18n pt/en)
    ========================================================================== */
 "use strict";
 
@@ -154,8 +154,9 @@ function groupize(list) {
     arr.sort((a, b) => ((RANK[b.kind] || 0) - (RANK[a.kind] || 0)) || (variant(a.url) - variant(b.url)));
     return { key, best: arr[0], count: arr.length, pri: Math.max(...arr.map((x) => x.pri || 0)) };
   });
-  // O vídeo da URL atual (ex.: /reels/ID/, /watch?v=ID) vem sempre no topo;
-  // em seguida o vídeo tocando agora (pri) e a ordem cronológica reversa (mais recente primeiro).
+  // Ordem estritamente determinística:
+  // 1) Vídeo da URL aberta na aba (se houver) sempre no topo (posição 1);
+  // 2) Restante na ordem exata da pilha LRU do background (mais recente em cima -> mais antigo embaixo, até 10).
   const tabUrl = (typeof currentTab !== "undefined" && currentTab && currentTab.url) || "";
   const isCurrentUrl = (u) => {
     if (!tabUrl || !u) return 0;
@@ -170,7 +171,7 @@ function groupize(list) {
   };
   return out
     .map((g, i) => ({ g, i, cur: isCurrentUrl(g.best.url) }))
-    .sort((a, b) => (b.cur - a.cur) || (b.g.pri - a.g.pri) || (a.i - b.i))
+    .sort((a, b) => (b.cur - a.cur) || (a.i - b.i))
     .map((x) => x.g);
 }
 

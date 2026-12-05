@@ -6,6 +6,13 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [3.2.10] — 2026-12-05
+
+- **Fim dos vídeos pré-carregados que você nem rolou:** em feeds infinitos (Instagram, TikTok, X, Facebook, LinkedIn e YouTube Home), a captura agora exige visibilidade real na tela (`visibleRatio >= 35%`, ou vídeo tocando com `>= 15%`), bloqueando vídeos que o site pré-carrega acima ou abaixo da dobra.
+- **Ordem 100% determinística (pilha LRU monotônica):** `ingestBatch()` unifica `DOM_MEDIA_FOUND` e `RESCAN_TAB` com sequência monotônica (`STREAM_SEQ`), e `groupize()` no popup respeita estritamente o vídeo da URL atual no topo (posição 1) seguido pelos anteriores do mais recente para o mais antigo (até o 10º, eliminando o mais velho lá embaixo).
+
+---
+
 ## [3.2.9] — 2026-12-05
 
 - **Ordem determinística (vídeo atual sempre no topo, histórico em ordem decrescente):** vídeos antigos têm a prioridade rebaixada assim que um novo vídeo entra/toca, e o popup fixa sempre no topo o vídeo correspondente à URL atual da aba (inclusive normalizando `/reels/` e `/reel/` do Instagram).

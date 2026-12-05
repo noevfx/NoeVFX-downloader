@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Content Script v3.2.8  (noevfx.com)
+   Noe VFX Downloader — Content Script v3.2.9  (noevfx.com)
    - Ícone flutuante sobre QUALQUER <video> (Shadow DOM, sem conflito)
    - Arrastável dentro da área do vídeo (posição salva por site)
    - Some sozinho após 2 s com o mouse parado
@@ -921,11 +921,28 @@
     return "";
   }
 
+  const IG_NAV_SKIP = new Set(["reels", "reel", "explore", "direct", "accounts", "stories", "p", "tv", "audio", "notifications", "create", "search", "home", "about", "legal", "privacy", "terms"]);
   function igTitle(v) {
     try {
-      const box = (v.closest && (v.closest("article") || v.closest('[role="dialog"]'))) || document;
-      for (const a of box.querySelectorAll('a[href^="/"]')) {
-        if (/^\/[\w.]+\/$/.test(a.getAttribute("href")) && a.textContent.trim()) return a.textContent.trim().slice(0, 60) + " - Instagram";
+      let box = v && v.closest && (v.closest("article") || v.closest('[role="dialog"]'));
+      if (!box && v) {
+        // Nos Reels não existe <article>: sobe até o container do próprio Reel (com no máximo 1 <video>)
+        for (let el = v.parentElement, d = 0; el && el !== document.body && d < 24; el = el.parentElement, d++) {
+          if (el.querySelectorAll && el.querySelectorAll("video").length > 1) break;
+          box = el;
+        }
+      }
+      if (box) {
+        for (const a of box.querySelectorAll('a[href^="/"]')) {
+          const href = a.getAttribute("href") || "";
+          const m = href.match(/^\/([\w.]+)\/?$/);
+          if (!m || IG_NAV_SKIP.has(m[1].toLowerCase())) continue;
+          const label = (a.textContent || "").replace(/\s+/g, " ").trim();
+          if (label && label.length <= 50 && !IG_NAV_SKIP.has(label.toLowerCase())) {
+            return label.slice(0, 60) + " - Instagram";
+          }
+          return "@" + m[1] + " - Instagram";
+        }
       }
     } catch (_) {}
     return document.title;
@@ -1239,7 +1256,8 @@
         if (r.width < 120 || r.height < 120) return;
         const u = igPostUrl(v);
         const own = frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : "");
-        if (u) push(u, "Instagram", own, igTitle(v), v.paused ? 1 : 2);        // sem miniatura ainda: entra assim e ganha a imagem depois
+        const inView = r.bottom > 80 && r.top < innerHeight - 80;
+        if (u) push(u, "Instagram", own, igTitle(v), (!v.paused || inView) ? 2 : 1);
       });
     }
     if (/(^|\.)player\.vimeo\.com$/.test(location.hostname) && /^\/video\/\d+/.test(location.pathname)) {
@@ -1407,7 +1425,7 @@
 
   let sendT = 0;
   function publish(force) {
-    if (!force && Date.now() - sendT < 1200) return;
+    if (!force && Date.now() - sendT < 400) return;
     sendT = Date.now();
     const { items, thumb } = scan();
     const fresh = items.filter((it) => state.sent.get(it.url) !== sigOf(it));    // novo OU ganhou miniatura/prioridade
@@ -1794,8 +1812,10 @@
     true
   );
 
-  let scrollRaf = 0;
+  let scrollRaf = 0, scrollPubT = 0;
   window.addEventListener("scroll", () => {
+    clearTimeout(scrollPubT);
+    scrollPubT = setTimeout(() => { if (document.visibilityState === "visible") publish(false); }, 350);
     if (state.dragging || scrollRaf) return;
     scrollRaf = requestAnimationFrame(() => {       // no máximo 1 reposicionamento por quadro
       scrollRaf = 0;
@@ -2695,8 +2715,20 @@
     netList.length = 0;
     netSet.clear();
     try { chrome.runtime.sendMessage({ type: "RESET_META" }, () => { void chrome.runtime.lastError; }); } catch (_) {}
-    setTimeout(() => { publish(true); injectYouTubeButton(); }, 500);
+    setTimeout(() => { publish(true); injectYouTubeButton(); }, 250);
+    setTimeout(() => { publish(true); }, 950);
   }
+
+  // Captura instantânea assim que qualquer vídeo começa a tocar ou carrega o 1º quadro (Reels, TikTok, X, Shorts...)
+  let mediaPubT = 0;
+  const onMediaActive = (e) => {
+    if (!e.target || e.target.tagName !== "VIDEO") return;
+    clearTimeout(mediaPubT);
+    mediaPubT = setTimeout(() => { if (document.visibilityState === "visible") publish(true); }, 180);
+  };
+  document.addEventListener("play", onMediaActive, true);
+  document.addEventListener("playing", onMediaActive, true);
+  document.addEventListener("loadeddata", onMediaActive, true);
 
   const onReady = () => {
     startObserver();

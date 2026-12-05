@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Popup v3.2.8 (i18n pt/en)
+   Noe VFX Downloader — Popup v3.2.9 (i18n pt/en)
    ========================================================================== */
 "use strict";
 
@@ -154,8 +154,24 @@ function groupize(list) {
     arr.sort((a, b) => ((RANK[b.kind] || 0) - (RANK[a.kind] || 0)) || (variant(a.url) - variant(b.url)));
     return { key, best: arr[0], count: arr.length, pri: Math.max(...arr.map((x) => x.pri || 0)) };
   });
-  // o vídeo que está TOCANDO (ou à vista) vem primeiro; o resto mantém a ordem de chegada
-  return out.map((g, i) => ({ g, i })).sort((a, b) => (b.g.pri - a.g.pri) || (a.i - b.i)).map((x) => x.g);
+  // O vídeo da URL atual (ex.: /reels/ID/, /watch?v=ID) vem sempre no topo;
+  // em seguida o vídeo tocando agora (pri) e a ordem cronológica reversa (mais recente primeiro).
+  const tabUrl = (typeof currentTab !== "undefined" && currentTab && currentTab.url) || "";
+  const isCurrentUrl = (u) => {
+    if (!tabUrl || !u) return 0;
+    const norm = (s) => String(s).replace(/\/reels\//i, "/reel/").replace(/[?#].*$/, "").replace(/\/+$/, "");
+    if (norm(u) === norm(tabUrl)) return 1;
+    try {
+      const a = new URL(u), b = new URL(tabUrl);
+      const va = a.searchParams.get("v"), vb = b.searchParams.get("v");
+      if (va && vb && va === vb) return 1;
+    } catch (_) {}
+    return 0;
+  };
+  return out
+    .map((g, i) => ({ g, i, cur: isCurrentUrl(g.best.url) }))
+    .sort((a, b) => (b.cur - a.cur) || (b.g.pri - a.g.pri) || (a.i - b.i))
+    .map((x) => x.g);
 }
 
 function hostOf(url) {

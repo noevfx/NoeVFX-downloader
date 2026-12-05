@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Service Worker v3.2.8  (noevfx.com)
+   Noe VFX Downloader — Service Worker v3.2.9  (noevfx.com)
    - Detecção persistente (sobrevive à suspensão do service worker)
    - Detecta por extensão de arquivo E pelo tipo do conteúdo (Content-Type)
    - Badge vermelho com número branco = vídeos encontrados na aba
@@ -842,6 +842,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (sender.frameId && isHttp(sender.url)) frameRef = sender.url.slice(0, 2000);
         if (Array.isArray(msg.items)) {
           const batch = msg.items.slice(0, 120);
+          // Se algum item deste lote está ativo/tocando agora (pri >= 2), rebaixa pri dos antigos
+          // para que vídeos velhos nunca fiquem presos acima do vídeo atual.
+          const hasActive = batch.some((it) => it && (it.pri || 0) >= 2);
+          if (hasActive) {
+            const activeUrls = new Set(batch.filter((it) => it && (it.pri || 0) >= 2).map((it) => it.url));
+            listOf(ownTab).forEach((x) => { if (!activeUrls.has(x.url) && (x.pri || 0) > 1) x.pri = 1; });
+          }
           // Insere de trás para frente para que o 1º item do lote fique no topo (addStream usa unshift)
           for (let i = batch.length - 1; i >= 0; i--) {
             const it = batch[i];
@@ -915,6 +922,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (ownTab != null) {
           THUMB.delete(ownTab);
           PAGE_TITLE.delete(ownTab);
+          // Rebaixa prioridade dos vídeos antigos para que o novo vídeo da URL atual entre sempre no topo
+          listOf(ownTab).forEach((x) => { if ((x.pri || 0) > 1) x.pri = 1; });
           scheduleFlush(ownTab);
         }
         return { ok: true };

@@ -6,6 +6,14 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [3.2.9] — 2026-12-05
+
+- **Ordem determinística (vídeo atual sempre no topo, histórico em ordem decrescente):** vídeos antigos têm a prioridade rebaixada assim que um novo vídeo entra/toca, e o popup fixa sempre no topo o vídeo correspondente à URL atual da aba (inclusive normalizando `/reels/` e `/reel/` do Instagram).
+- **Detecção instantânea ao rolar ou dar play:** adicionados listeners em `play`, `playing`, `loadeddata` e `scroll` (além de dupla varredura rápida em `onPageChange`), eliminando o atraso de 4 segundos para o popup atualizar em feeds como Instagram Reels, TikTok e YouTube.
+- **Título real nos Reels do Instagram:** corrigido `igTitle()` para procurar o `@autor` dentro do container do próprio Reel e ignorar links do menu lateral (corrigindo títulos errados como `"ReelsReels - Instagram"`).
+
+---
+
 ## [3.2.8] — 2026-12-05
 
 - **Todos os vídeos da página inicial do YouTube listados individualmente:** corrigido `groupKey()` em `background.js` para incluir `?v=<id>`, evitando que vídeos diferentes de `youtube.com/watch?v=...` (e `facebook.com/watch/?v=...`) fossem colapsados em um único item (`YouTube +9`). Melhorada também a leitura do título real de cada card da home.

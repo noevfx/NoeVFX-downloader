@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Content Script v3.2.6  (noevfx.com)
+   Noe VFX Downloader — Content Script v3.2.7  (noevfx.com)
    - Ícone flutuante sobre QUALQUER <video> (Shadow DOM, sem conflito)
    - Arrastável dentro da área do vídeo (posição salva por site)
    - Some sozinho após 2 s com o mouse parado
@@ -1188,7 +1188,7 @@
     if (/(\/|[-_.])(segment|seg|frag|fragment|chunk|init)[-_\d]*\.(mp4|m4v|m4a|webm)(\?|#|$)/i.test(name)) return;   // pedaço de DASH/HLS: não toca sozinho
     netSet.add(name);
     netList.push(name);
-    if (netList.length > 300) netSet.delete(netList.shift());
+    if (netList.length > 60) netSet.delete(netList.shift());
   }
   try {
     performance.getEntriesByType("resource").forEach((e) => noteNet(e.name));
@@ -1223,7 +1223,7 @@
       items.push(it);
     };
 
-    for (let i = netList.length - 1; i >= 0 && i > netList.length - 240; i--) push(netList[i], "Rede");
+    for (let i = netList.length - 1; i >= 0 && i > netList.length - 40; i--) push(netList[i], "Rede");
 
     let vids = [];
     try { vidCacheAt = 0; vids = allVideos(); } catch (_) {}
@@ -1366,26 +1366,34 @@
       push(`https://www.youtube.com/watch?v=${yv}`, "YouTube");
     } else if (isYT()) {
       try {
+        const cards = Array.from(document.querySelectorAll(YT_CARD_SEL));
+        // Prioriza os cards visíveis na tela (viewport) e limita a no máximo 10 vídeos mais recentes
+        const ordered = cards
+          .map((card) => {
+            const r = card.getBoundingClientRect();
+            const vis = r.width >= 120 && r.height >= 80 && r.bottom > 0 && r.top < innerHeight;
+            return { card, r, vis };
+          })
+          .filter((x) => x.r.width >= 120 && x.r.height >= 80)
+          .sort((a, b) => (b.vis - a.vis));
         let added = 0;
-        document.querySelectorAll(YT_CARD_SEL).forEach((card) => {
-          if (added >= 30) return;
-          const r = card.getBoundingClientRect();
-          if (r.width < 120 || r.height < 80) return;
+        for (const { card, vis } of ordered) {
+          if (added >= 10) break;
           const link = card.querySelector("a[href*='/watch?v='], a[href*='/shorts/']");
-          if (!link) return;
+          if (!link) continue;
           const href = link.getAttribute("href") || "";
           const m = href.match(/(?:[?&]v=|\/shorts\/)([A-Za-z0-9_-]{8,15})/);
-          if (!m) return;
+          if (!m) continue;
           const id = m[1];
           const url = `https://www.youtube.com/watch?v=${id}`;
-          if (seen.has(url)) return;
+          if (seen.has(url)) continue;
           const tEl = card.querySelector("#video-title, #video-title-link, h3 a, .yt-lockup-metadata-view-model-wiz__title, a.shortsLockupViewModelHostEndpoint");
           const title = ((tEl && (tEl.getAttribute("title") || tEl.textContent)) || link.getAttribute("title") || "YouTube").replace(/\s+/g, " ").trim();
           const img = card.querySelector("img[src^='http']");
           const cardThumb = (img && img.src && !/\/s\.ytimg\.com\/|pixel|blank/i.test(img.src)) ? img.src : `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
-          push(url, "YouTube", cardThumb, title, 1);
+          push(url, "YouTube", cardThumb, title, vis ? 2 : 1);
           added++;
-        });
+        }
       } catch (_) {}
     }
 
@@ -1400,7 +1408,11 @@
     const fresh = items.filter((it) => state.sent.get(it.url) !== sigOf(it));    // novo OU ganhou miniatura/prioridade
     if (thumb) state.thumb = thumb;
     if (!fresh.length && !thumb) return;
-    fresh.forEach((it) => state.sent.set(it.url, sigOf(it)));
+    fresh.forEach((it) => {
+      state.sent.delete(it.url);
+      state.sent.set(it.url, sigOf(it));
+    });
+    while (state.sent.size > 20) state.sent.delete(state.sent.keys().next().value);
     sendMsg({ type: "DOM_MEDIA_FOUND", items: fresh, thumb, title: document.title });
   }
 

@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Popup v3.2.6 (i18n pt/en)
+   Noe VFX Downloader — Popup v3.2.7 (i18n pt/en)
    ========================================================================== */
 "use strict";
 
@@ -200,7 +200,7 @@ function placeholder(kind) {
 }
 
 function render() {
-  const groups = groupize(streams);
+  const groups = groupize(streams).slice(0, 10);
   countPill.textContent = String(groups.length);
   streamsEl.textContent = "";
 

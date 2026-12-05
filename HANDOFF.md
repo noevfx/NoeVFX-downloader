@@ -1,6 +1,6 @@
-# Handoff — Noe VFX Downloader 3.2.6
+# Handoff — Noe VFX Downloader 3.2.7
 
-## Estado consolidado (04/12/2026)
+## Estado consolidado (05/12/2026)
 - **Design System A2R Link v0.2.0 (`3.2.5`):** `adobe/index.html`, `adobe/js/panel.js`, `browser/collection.css`, `browser/collection.js`, `browser/batch.html`, `browser/popup.html`, `browser/options.html` e o menu `.panel` em `browser/content.js` usam o mesmo sistema visual e mecânico do **A2R Link v0.2.0** (`#18181B` com luz ambiente radial superior, cartões `#232329 → #1D1D22` com borda especular, poços `#0F0F12`, botão `.principal` `#3B82F6 → #2563EB` com varredura de brilho e controles `.chaves` / `.trilho` / `.marca-sel` com cápsula deslizante por mola `cubic-bezier(0.22, 1, 0.36, 1)`). O painel CEP também expõe o botão circular `#updBtn` e popover `#upd` para auto-atualizar direto de dentro do Premiere/AE.
 - **Pílulas de download preservadas:** o card flutuante de progresso sobre o vídeo (`.toast`, `#013fff`, `460 × 64 px`, pilha expansível por clique e confirmação local) foi mantido intacto conforme aprovado na `3.2.2`.
 - **Captura universal em páginas independentes:**

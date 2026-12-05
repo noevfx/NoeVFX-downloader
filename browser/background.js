@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Service Worker v3.2.6  (noevfx.com)
+   Noe VFX Downloader — Service Worker v3.2.7  (noevfx.com)
    - Detecção persistente (sobrevive à suspensão do service worker)
    - Detecta por extensão de arquivo E pelo tipo do conteúdo (Content-Type)
    - Badge vermelho com número branco = vídeos encontrados na aba
@@ -15,8 +15,8 @@ const t = (k, ...s) => (globalThis.__nvfT ? globalThis.__nvfT(k, ...s) : k);
 const SERVER = "http://127.0.0.1:8765";
 const HDRS = { "Content-Type": "application/json", "X-NoeVFX-Client": "1" };
 const REQUIRED_API = 2;               // versão mínima do protocolo do servidor local
-const MAX_STREAMS = 80;
-const MAX_CT_STREAMS = 12;            // itens achados só pelo Content-Type (evita encher com segmentos)
+const MAX_STREAMS = 10;               // histórico rotativo por aba: no máximo 10 vídeos mais recentes
+const MAX_CT_STREAMS = 6;             // itens achados só pelo Content-Type (evita encher com segmentos)
 const SESSION = chrome.storage && chrome.storage.session;
 const EXT_URL = chrome.runtime.getURL("");
 const QUALITIES = ["best", "1080", "720", "audio"];
@@ -167,10 +167,18 @@ async function hydrate(tabId) {
   const seed = r["t" + tabId];
   if (!Array.isArray(seed) || !seed.length) return;
   const cur = MEM.get(tabId);
-  if (!cur || !cur.length) { MEM.set(tabId, seed); return; }
+  if (!cur || !cur.length) {
+    const copy = seed.slice();
+    trimStreams(copy);
+    MEM.set(tabId, copy);
+    return;
+  }
   const seen = new Set(cur.map((x) => x.url));
   const extra = seed.filter((x) => !seen.has(x.url));
-  if (extra.length) cur.push(...extra);
+  if (extra.length) {
+    cur.push(...extra);
+    trimStreams(cur);
+  }
 }
 
 function listOf(tabId) {
@@ -210,16 +218,42 @@ function scheduleBadge(tabId) {
   }, 120);
 }
 
-function paintBadge(tabId) {
-  const list = MEM.get(tabId) || [];
+function buildGroupKeyFn(list) {
   // o mesmo vídeo do G1 chega pelo player (/v/ID/) e pelo HLS de rede (…/ID.m3u8): conta uma vez só (igual ao popup)
   const gids = list.map((x) => (x.kind === "Globo/G1" && (String(x.url).match(/\/v\/(\d{7,})/) || [])[1]) || "").filter(Boolean);
-  const keyOf = (x) => {
+  return (x) => {
     const own = x.kind === "Globo/G1" && (String(x.url).match(/\/v\/(\d{7,})/) || [])[1];
     if (own) return "globo:" + own;
-    for (const id of gids) if (new RegExp("(^|[^\d])" + id + "([^\d]|$)").test(String(x.url).split("?")[0])) return "globo:" + id;
+    for (const id of gids) if (new RegExp("(^|[^\\d])" + id + "([^\\d]|$)").test(String(x.url).split("?")[0])) return "globo:" + id;
     return x.group || groupKey(x.url);
   };
+}
+
+/* Mantém um histórico rolante de no máximo MAX_STREAMS (10) vídeos distintos mais recentes na aba.
+   Em feeds infinitos (TikTok, Reels, X, LinkedIn, YouTube Home), vídeos antigos vão saindo conforme o usuário rola. */
+function trimStreams(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  const keyOf = buildGroupKeyFn(list);
+  const keptGroups = new Set();
+  const kept = [];
+  for (const x of list) {
+    const k = keyOf(x);
+    if (!keptGroups.has(k)) {
+      if (keptGroups.size >= MAX_STREAMS) continue;
+      keptGroups.add(k);
+    }
+    kept.push(x);
+    if (kept.length >= MAX_STREAMS * 2) break;
+  }
+  if (kept.length !== list.length) {
+    list.length = 0;
+    kept.forEach((x) => list.push(x));
+  }
+}
+
+function paintBadge(tabId) {
+  const list = MEM.get(tabId) || [];
+  const keyOf = buildGroupKeyFn(list);
   const n = new Set(list.map(keyOf)).size;
   try { chrome.action.setBadgeText({ tabId, text: n ? String(n) : "" }).catch(() => {}); } catch (_) {}
 }
@@ -306,8 +340,9 @@ function addStream(tabId, url, kind, extra) {
   if (isHlsKid(tabId, url)) return;                    // faixa (só áudio / só imagem) de uma principal já vista
 
   const list = listOf(tabId);
-  const hit = list.find((x) => x.url === url);
-  if (hit) {
+  const hitIdx = list.findIndex((x) => x.url === url);
+  if (hitIdx >= 0) {
+    const hit = list[hitIdx];
     let changed = false;
     if (extra && isHttp(extra.ref) && !hit.ref) { hit.ref = extra.ref; changed = true; }
     if (extra && extra.thumb && !hit.thumb && extra.thumb !== THUMB.get(tabId)) { hit.thumb = extra.thumb; changed = true; }
@@ -315,6 +350,13 @@ function addStream(tabId, url, kind, extra) {
     if (extra && extra.pri != null && (hit.pri || 0) !== extra.pri) { hit.pri = extra.pri; changed = true; }
     if (extra && isHttp(extra.fallbackStream) && hit.fallbackStream !== extra.fallbackStream) { hit.fallbackStream = extra.fallbackStream; changed = true; }
     if (extra && extra.linkedinManifest) { hit.linkedinManifest = extra.linkedinManifest; changed = true; }
+    // Vídeo revisto/tocando novamente sobe para o topo do histórico rotativo de 10
+    if (hitIdx > 0 && extra && (extra.pri || 0) >= 2) {
+      list.splice(hitIdx, 1);
+      list.unshift(hit);
+      hit.ts = now();
+      changed = true;
+    }
     if (changed) scheduleFlush(tabId);
     return;
   }
@@ -344,7 +386,7 @@ function addStream(tabId, url, kind, extra) {
   if (extra && extra.thumb && extra.thumb !== THUMB.get(tabId)) item.thumb = extra.thumb;
   list.unshift(item);
   if (/\.m3u8(\?|#|$)/i.test(url) || item.kind === "HLS") inspectHls(tabId, url);
-  if (list.length > MAX_STREAMS) list.length = MAX_STREAMS;
+  trimStreams(list);
   scheduleFlush(tabId);
   scheduleBadge(tabId);
 }
@@ -606,20 +648,21 @@ async function handoffJobToTray(jobId) {
     headers: HDRS,
     body: JSON.stringify({ job_id: id })
   }, 10000);
-  if (!r.ok || !r.data || !Array.isArray(r.data.items)) return;
+  if (!r.ok || !r.data || !Array.isArray(r.data.items)) {
+    if (r && r.offline) { HANDED_OFF.delete(id); persistTrayState(); }
+    return;
+  }
   for (const it of r.data.items) {
     if (!it || !isHttp(it.url)) continue;
     const cleanName = sanitizeTrayFilename(it.filename || "NoeVFX/video.mp4");
     const bareName = cleanName.split("/").pop() || "video.mp4";
+    const attempts = cleanName !== bareName ? [cleanName, bareName, null] : [bareName, null];
     let ok = false;
-    for (const candidate of (cleanName !== bareName ? [cleanName, bareName] : [bareName])) {
+    for (const candidate of attempts) {
       try {
-        await downloadViaBrowser({
-          url: it.url,
-          filename: candidate,
-          conflictAction: "uniquify",
-          saveAs: false
-        });
+        const opts = { url: it.url, conflictAction: "uniquify", saveAs: false };
+        if (candidate) opts.filename = candidate;
+        await downloadViaBrowser(opts);
         ok = true;
         break;
       } catch (_) {}

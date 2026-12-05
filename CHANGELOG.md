@@ -6,6 +6,13 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [3.2.7] — 2026-12-05
+
+- **Histórico rolante limitado a no máximo 10 vídeos por aba:** ao rolar feeds infinitos (TikTok, Instagram Reels, X, LinkedIn e YouTube Home), a extensão mantém apenas os 10 vídeos mais recentes — sem acumular dezenas ou centenas de itens antigos na lista nem no badge. Vídeos revistos/tocados sobem novamente para o topo, e na página inicial do YouTube os cards visíveis na tela têm prioridade.
+- **Bandeja de downloads ainda mais compatível em todos os Chromium:** adicionado fallback final sem nome de pasta/arquivo (deixando o navegador usar o cabeçalho `Content-Disposition` do servidor) e retentativa automática caso o servidor esteja reiniciando na hora do handoff.
+
+---
+
 ## [3.2.6] — 2026-12-05
 
 - **Popup corrigido (miniaturas e botão Baixar):** adicionados os estilos completos de `.stream-item`, `.thumb` (`64×36`), `.thumb-ph`, `.stream-btn` e `.job-item`, corrigindo o bug da 3.2.5 que deixava as miniaturas gigantes e o botão Baixar sem estilo.

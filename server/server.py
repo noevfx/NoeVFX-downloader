@@ -47,7 +47,7 @@ from urllib.request import Request as UrlRequest
 from urllib.request import urlopen as url_open
 from urllib.request import build_opener, HTTPRedirectHandler
 
-VERSION = "3.2.6"
+VERSION = "3.2.7"
 API_VERSION = 2                      # sobe quando o protocolo extensão <-> servidor muda
 AUDIO_FORMATS = {"mp3", "m4a", "wav", "flac", "opus"}
 ADOBE_AUDIO_FORMATS = {"mp3", "m4a", "wav"}

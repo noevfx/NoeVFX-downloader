@@ -1,7 +1,7 @@
-# Handoff — Noe VFX Downloader 3.2.4
+# Handoff — Noe VFX Downloader 3.2.5
 
 ## Estado consolidado (04/12/2026)
-- **Família visual `.Labs` e arquitetura limpa:** `adobe/index.html`, `adobe/js/panel.js`, `adobe/js/core.js`, `browser/collection.css`, `browser/collection.js`, `browser/batch.html`, `browser/popup.html`, `browser/options.html` e o menu `.panel` em `browser/content.js` foram reescritos com código identado, modular, sem `color-mix()`, sem `::after`/`::before` para conteúdo essencial e sem estilos inline, alinhados a A2R Link, PR MCP Bridge e Premiere Toolkit (`#16161b` base, `#1e1e26` cartões, `#101014` áreas afundadas, `#5b8cff` acento, rolagem `#31313d`).
+- **Design System A2R Link v0.2.0 (`3.2.5`):** `adobe/index.html`, `adobe/js/panel.js`, `browser/collection.css`, `browser/collection.js`, `browser/batch.html`, `browser/popup.html`, `browser/options.html` e o menu `.panel` em `browser/content.js` usam o mesmo sistema visual e mecânico do **A2R Link v0.2.0** (`#18181B` com luz ambiente radial superior, cartões `#232329 → #1D1D22` com borda especular, poços `#0F0F12`, botão `.principal` `#3B82F6 → #2563EB` com varredura de brilho e controles `.chaves` / `.trilho` / `.marca-sel` com cápsula deslizante por mola `cubic-bezier(0.22, 1, 0.36, 1)`). O painel CEP também expõe o botão circular `#updBtn` e popover `#upd` para auto-atualizar direto de dentro do Premiere/AE.
 - **Pílulas de download preservadas:** o card flutuante de progresso sobre o vídeo (`.toast`, `#013fff`, `460 × 64 px`, pilha expansível por clique e confirmação local) foi mantido intacto conforme aprovado na `3.2.2`.
 - **Captura universal em páginas independentes:**
   - `browser/background.js`: intercepta respostas `media` e `xmlhttprequest` por `Content-Type` real (ignorando fatias `.ts` / `video/mp2t`), envia `RESCAN_ALL` para todos os `iframes` da aba e evita que `kind: "Página"` esconda fluxos `.m3u8`/`.mp4` reais em `pickBestMediaStream`.

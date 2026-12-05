@@ -20,8 +20,7 @@ def main():
     panel=re.sub(r'<script.*?</script>','',panel,flags=re.S).replace('../browser/collection.css','collection.css')
     panel=(panel
            .replace('<body>','<body data-adobe="true">')
-           .replace('class="ctx-card"', 'class="ctx-card ok"')
-           .replace('class="srv-pill"', 'class="srv-pill ok"')
+           .replace('class="pilula"', 'class="pilula ok"')
            .replace('Verificando o projeto…','Filme de marca.prproj')
            .replace('>verificando…<','>DEMONSTRAÇÃO<'))
     panel=panel.replace('</body>','<script src="collection.js"></script><script src="collection-demo.js"></script><script src="demo-size.js"></script></body>')
@@ -40,15 +39,15 @@ def main():
     css_match=re.search(r"const CSS = `([\s\S]*?)`;",content_js)
     video=(ASSETS/"video-demo.html").read_text(encoding="utf-8")
     if css_match:
-        demo_tail='  body{margin:0;background:#101014;font-family:"Inter","Segoe UI",system-ui,sans-serif}.panel{position:relative!important;left:auto!important;top:auto!important;margin:20px auto;max-height:none;visibility:visible;opacity:1;scale:1}.panel button{cursor:pointer}</style>'
+        demo_tail='  body{margin:0;background:#18181B;font-family:"Inter","Segoe UI",system-ui,sans-serif}.panel{position:relative!important;left:auto!important;top:auto!important;margin:20px auto;max-height:none;visibility:visible;opacity:1;scale:1}.panel button{cursor:pointer}</style>'
         video=re.sub(r"<style>[\s\S]*?</style>","<style>\n"+css_match.group(1)+"\n"+demo_tail,video,count=1)
-    video=re.sub(r'<label[^>]*>Qualidade do vídeo.*?</label>', '', video, flags=re.S)
+    video=re.sub(r'<(?:label|div) class="q-lbl">Qualidade do vídeo[\s\S]*?</(?:label|div)>', '', video)
     video=video.replace(' style="left: 56px; top: 30px;"','')
     video=video.replace('<span>📁</span>','<svg class="dest-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>')
-    video=video.replace('fill="#0066FF"','fill="#5b8cff"')
+    video=video.replace('fill="#5b8cff"','fill="#2563EB"').replace('fill="#0066FF"','fill="#2563EB"')
     start=video.index('      <div class="grid">')
     end=video.index('      <div class="send-h">',start)
-    video=video[:start]+'''      <label class="q-lbl">Qualidade do vídeo<select class="q-sel" data-quality><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></label>
+    video=video[:start]+'''      <div class="q-lbl">Qualidade do vídeo<div class="q-trilho" data-qtrack><span class="q-marca"></span><button type="button" class="q-lado ativo" data-qopt="best">Nativa</button><button type="button" class="q-lado" data-qopt="1080">1080p</button><button type="button" class="q-lado" data-qopt="720">720p</button></div><select class="q-sel" data-quality><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></div>
       <div class="grid"><button type="button" class="opt main" data-q="selected">Baixar na pasta padrão</button><button type="button" class="opt audio-choice" data-audio>Escolher formato de áudio…</button></div>
 '''+video[end:]
     video=video.replace('Baixar todos os vídeos desta página','Escolher vídeos desta página…')

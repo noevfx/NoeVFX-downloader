@@ -6,6 +6,12 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [3.2.5] — 2026-12-04
+
+- **Alinhamento integral de design e mecânica com o A2R Link v0.2.0:** superfícies em grafite-zinco (`#18181B`) com luz ambiente radial superior, cartões em degradê (`#232329 → #1D1D22`) com brilho especular no topo, poços afundados (`#0F0F12`), botão principal em azul real (`#3B82F6 → #2563EB`) com varredura de brilho e controles segmentados `.chaves` / `.trilho` com cápsula deslizante por mola (`cubic-bezier(0.22, 1, 0.36, 1)`) para Tipo, Qualidade, Destino, Codec e modo Compacto/Completo — além de auto-atualização também direto pelo cabeçalho do painel Adobe.
+
+---
+
 ## [3.2.4] — 2026-12-04
 
 - **Nova interface azul-escura e código reestruturado:** painel do Premiere/After Effects, popup, tela de configurações, janela de links e playlists e menu sobre o vídeo passam a usar a família visual azul-escura do ecossistema `.Labs` (`#16161b` / `#1e1e26` / `#5b8cff`), com barra de rolagem escura e código HTML/CSS/JS modularizado e sem estilos inline. A pílula azul flutuante de andamento (`#013fff`) permanece intacta.

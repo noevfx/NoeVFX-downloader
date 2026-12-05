@@ -285,7 +285,7 @@
 </style><body><div class="panel is-open" id="download-panel" role="dialog" aria-label="Noe VFX Downloader">
       <div class="head">
         <svg viewBox="0 0 722.36 722.36" width="20" height="20" aria-hidden="true">
-    <rect fill="#5b8cff" width="722.36" height="722.36" rx="102.3" ry="102.3"></rect>
+    <rect fill="#2563EB" width="722.36" height="722.36" rx="102.3" ry="102.3"></rect>
     <path fill="#FFFFFF" d="M550.64,561.37H168.59c-4.19,0-7.59-3.4-7.59-7.59V171.73l389.63,389.63ZM553.77,161H171.72l389.63,389.63V168.58c0-4.17-3.39-7.59-7.59-7.59Z"></path>
   </svg>
         <b>Salvar vídeo</b>
@@ -298,7 +298,8 @@
         <button type="button" class="change">trocar</button>
       </div>
 
-      <label class="q-lbl">Qualidade do vídeo<select class="q-sel" data-quality><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></label>
+
+      <div class="q-lbl">Qualidade do vídeo<div class="q-trilho" data-qtrack><span class="q-marca"></span><button type="button" class="q-lado ativo" data-qopt="best">Nativa</button><button type="button" class="q-lado" data-qopt="1080">1080p</button><button type="button" class="q-lado" data-qopt="720">720p</button></div><select class="q-sel" data-quality><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></div>
       <div class="grid"><button type="button" class="opt main" data-q="selected">Baixar na pasta padrão</button><button type="button" class="opt audio-choice" data-audio>Escolher formato de áudio…</button></div>
       <div class="send-h">Enviar para o projeto</div><div class="send">
         <button type="button" class="pr" data-target="premiere" title="Salva na pasta _Noe VFX Downloader do projeto aberto no programa (um nível acima da pasta Premiere/AE), já em H.264. O programa precisa estar aberto com o projeto salvo."><b>Pr</b><span>Premiere</span></button>

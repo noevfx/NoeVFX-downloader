@@ -11,7 +11,7 @@ def main():
     version = json.loads((ROOT / "browser/manifest.json").read_text(encoding="utf-8"))["version"]
     if os.environ.get("GITHUB_REF_TYPE") == "tag" and os.environ.get("GITHUB_REF_NAME") != "v" + version:
         raise SystemExit("A tag não corresponde à versão do manifest.")
-    title = "Noe VFX Downloader %s — Interface azul-escura, captura universal e bandeja do navegador" % version
+    title = "Noe VFX Downloader %s — Design A2R Link, controles deslizantes e captura universal" % version
     base = "https://github.com/noevfx/NoeVFX-downloader/releases/download/v%s/" % version
     rows, hashes = [], []
     for edition in ("basic", "editors"):

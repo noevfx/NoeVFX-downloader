@@ -1,304 +1,452 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Noe VFX Downloader for Editors</title>
   <link rel="stylesheet" href="collection.css" />
   <style>
     :root {
-      --bg:        #16161b;
-      --card:      #1e1e26;
-      --sunk:      #101014;
-      --tile:      #262632;
-      --tile-hi:   #2f2f3d;
-      --line:      #2b2b36;
-      --line-hi:   #3a3a4a;
-      --txt:       #dcdce2;
-      --txt-dim:   #9a9aa6;
-      --txt-faint: #6d6d78;
-      --accent:    #5b8cff;
-      --accent-hi: #7ba3ff;
-      --accent-dn: #4a76e8;
-      --accent-bg: #1b2a52;
-      --ok:        #3fce7c;
-      --warn:      #f5b53f;
-      --err:       #f2545b;
-      --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-      --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+      --accent-from: #3B82F6;
+      --accent-to: #2563EB;
+      --accent-solid: #3B82F6;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --accent-border: rgba(59, 130, 246, 0.38);
+      --accent-glow: rgba(37, 99, 235, 0.45);
+      --accent-ambient: rgba(59, 130, 246, 0.09);
+      --panel-bg: #18181B;
+      --card-grad: linear-gradient(180deg, #232329 0%, #1D1D22 100%);
+      --well-bg: #0F0F12;
+      --console-bg: #111114;
+      --border-hairline: rgba(255, 255, 255, 0.075);
+      --border-subtle: rgba(255, 255, 255, 0.055);
+      --border-hover: rgba(255, 255, 255, 0.16);
+      --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --specular-strong: inset 0 1px 0 rgba(255, 255, 255, 0.30);
+      --text-primary: #F4F4F6;
+      --text-secondary: #A1A1AA;
+      --text-muted: #7A7A86;
+      --emerald: #34D399;
+      --emerald-bg: rgba(16, 185, 129, 0.09);
+      --emerald-border: rgba(16, 185, 129, 0.26);
+      --amber: #FBBF24;
+      --amber-bg: rgba(245, 158, 11, 0.08);
+      --amber-border: rgba(245, 158, 11, 0.24);
+      --crimson: #F87171;
+      --crimson-bg: rgba(239, 68, 68, 0.09);
+      --crimson-border: rgba(239, 68, 68, 0.26);
+      --radius-md: 8px;
+      --radius-lg: 11px;
+      --radius-pill: 9999px;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --font-sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "SF Mono", Consolas, ui-monospace, monospace;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    html, body {
-      height: 100%;
-      background-color: var(--bg);
-      color: var(--txt);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      line-height: 1.4;
-      -webkit-font-smoothing: antialiased;
-      user-select: none;
-    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
 
     body {
-      padding: 12px;
+      position: relative;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      background-color: var(--panel-bg);
+      background-image: radial-gradient(ellipse at 50% 0%, var(--accent-ambient) 0%, transparent 55%);
+      background-repeat: no-repeat;
+      padding: 15px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
+      gap: 13px;
     }
+    body > * { flex: none; }
 
-    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    button { font-family: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+    button:disabled { cursor: default; }
+    .oculto { display: none !important; }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background-color: #31313d; border-radius: 4px; }
-    ::-webkit-scrollbar-thumb:hover { background-color: #3f3f4d; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
 
-    /* ---------- cabeçalho ---------- */
-    .top {
+    /* ---------- cabeçalho (padrão A2R Link) ---------- */
+    header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 10px;
+      gap: 8px;
     }
 
-    .brand {
+    .marca {
       display: flex;
       align-items: center;
+      gap: 9px;
       min-width: 0;
     }
 
-    .brand-mark {
-      width: 24px;
-      height: 24px;
-      border-radius: 6px;
+    .logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
       overflow: hidden;
-      flex: 0 0 24px;
-      margin-right: 8px;
+      flex: none;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
     }
+    .logo svg { width: 100%; height: 100%; display: block; }
 
-    .brand-mark svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .brand-name {
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 0.01em;
-      color: var(--txt);
+    .nome {
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
       white-space: nowrap;
-      margin-right: 6px;
+      color: var(--text-primary);
     }
 
-    .ver-pill {
+    .ver {
       font-family: var(--font-mono);
-      font-size: 9.5px;
-      color: var(--txt-faint);
-      border: 1px solid var(--line);
-      background-color: var(--sunk);
-      border-radius: 999px;
-      padding: 1px 6px;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      padding: 1.5px 6px;
+      border-radius: var(--radius-pill);
       white-space: nowrap;
+      transition: border-color 160ms ease, color 160ms ease;
+    }
+    .ver:hover { border-color: var(--border-hover); color: var(--text-primary); }
+
+    .selos {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
     }
 
-    .srv-pill {
+    .pilula {
       display: inline-flex;
       align-items: center;
-      height: 22px;
-      padding: 0 8px;
-      border-radius: 999px;
-      background-color: var(--card);
-      border: 1px solid var(--line);
-      font-size: 10px;
-      font-weight: 600;
-      color: var(--txt-dim);
-      white-space: nowrap;
-      flex: 0 0 auto;
-      margin-left: 8px;
-    }
-
-    .srv-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background-color: var(--txt-faint);
-      margin-right: 5px;
-      flex: 0 0 6px;
-    }
-
-    .srv-pill.ok {
-      color: var(--ok);
-      border-color: rgba(63, 206, 124, 0.4);
-    }
-    .srv-pill.ok .srv-dot {
-      background-color: var(--ok);
-    }
-
-    .srv-pill.err {
-      color: var(--err);
-      border-color: rgba(242, 84, 91, 0.4);
-    }
-    .srv-pill.err .srv-dot {
-      background-color: var(--err);
-    }
-
-    /* ---------- cartão de projeto ---------- */
-    .ctx-card {
-      background-color: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 10px 11px;
-      margin-bottom: 10px;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .ctx-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 6px;
-    }
-
-    .ctx-label {
-      font-size: 9.5px;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--accent-hi);
-    }
-
-    .ctx-host {
-      font-size: 10px;
-      color: var(--txt-faint);
+      gap: 6px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border-hairline);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: all 200ms ease;
       white-space: nowrap;
     }
-
-    .ctx-strip {
-      display: flex;
-      align-items: center;
-      background-color: var(--sunk);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      padding: 6px 8px;
-      min-height: 30px;
-    }
-
-    .ctx-dot {
+    .ponto {
+      position: relative;
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background-color: var(--txt-faint);
-      margin-right: 8px;
-      flex: 0 0 7px;
+      background: var(--text-muted);
+      flex: none;
+    }
+    .ponto .pulso {
+      display: none;
+      position: absolute;
+      top: -3px;
+      right: -3px;
+      bottom: -3px;
+      left: -3px;
+      border-radius: 50%;
+      background: rgba(52, 211, 153, 0.4);
+      animation: pulsa 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+    .pilula.ok {
+      background: var(--emerald-bg);
+      border-color: var(--emerald-border);
+      color: var(--emerald);
+    }
+    .pilula.ok .ponto { background: var(--emerald); }
+    .pilula.ok .ponto .pulso { display: block; }
+    .pilula.err {
+      background: var(--crimson-bg);
+      border-color: var(--crimson-border);
+      color: #FCA5A5;
+    }
+    .pilula.err .ponto { background: var(--crimson); }
+
+    @keyframes pulsa {
+      0% { transform: scale(0.8); opacity: 0.85; }
+      70%, 100% { transform: scale(1.9); opacity: 0; }
     }
 
-    .ctx-card.ok .ctx-strip {
-      border-color: rgba(63, 206, 124, 0.32);
-    }
-    .ctx-card.ok .ctx-dot {
-      background-color: var(--ok);
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.16) 0%, rgba(16, 185, 129, 0.08) 100%);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
     }
 
-    .ctx-card.warn .ctx-strip {
-      border-color: rgba(245, 181, 63, 0.35);
+    .icobtn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: #93C5FD;
+      flex: none;
+      transition: filter 160ms ease;
     }
-    .ctx-card.warn .ctx-dot {
-      background-color: var(--warn);
+    .icobtn:hover { filter: brightness(1.2); }
+    .icobtn svg {
+      width: 13px;
+      height: 13px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
-    .ctx-card.warn .ctx-text {
-      color: var(--warn);
+    .icobtn .badge {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-solid);
+      border: 1px solid var(--panel-bg);
+      box-shadow: 0 0 6px var(--accent-glow);
     }
 
-    .ctx-text {
-      flex: 1;
-      min-width: 0;
+    /* ---------- popover de atualização ---------- */
+    .pop {
+      position: absolute;
+      top: 48px;
+      right: 15px;
+      width: 256px;
+      max-width: calc(100% - 30px);
+      z-index: 20;
+      background: #202025;
+      border: 1px solid var(--accent-border);
+      border-radius: var(--radius-lg);
+      padding: 11px 12px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6), var(--specular-top);
+    }
+    .pop .rot {
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .pop .valor {
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text-primary);
+    }
+    #bUpd {
+      width: 100%;
+      height: 32px;
+      margin-top: 8px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(180deg, var(--accent-from) 0%, var(--accent-to) 100%);
+      color: #fff;
       font-size: 11.5px;
-      color: var(--txt);
-      word-break: break-word;
-      user-select: text;
+      font-weight: 600;
+      box-shadow: var(--specular-strong), 0 3px 12px var(--accent-glow);
+      transition: filter 160ms ease, transform 160ms var(--spring);
+    }
+    #bUpd:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+    #bUpd:disabled { opacity: 0.55; box-shadow: none; }
+    .pop .mini {
+      font-size: 11px;
+      color: var(--text-muted);
+      min-height: 14px;
+      margin-top: 5px;
+      line-height: 1.4;
     }
 
-    /* ---------- rodapé ---------- */
-    .foot {
-      margin-top: 10px;
-      padding-top: 8px;
-      border-top: 1px solid var(--line);
+    /* ---------- cartão de contexto (projeto ativo) ---------- */
+    .contexto {
+      position: relative;
+      overflow: hidden;
+      background: var(--card-grad);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      padding: 12px 13px 12px 15px;
+      box-shadow: var(--specular-top), 0 4px 16px rgba(0, 0, 0, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .ctx-bar {
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 10px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: linear-gradient(180deg, var(--accent-from), var(--accent-to));
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+    .contexto.warn .ctx-bar {
+      background: var(--amber);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+    }
+    .ctx-topo, .ctx-base {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 10.5px;
-      color: var(--txt-faint);
+      gap: 8px;
     }
-
-    /* ---------- modo compacto ---------- */
-    body.panel-compact {
-      padding: 9px;
-    }
-    body.panel-compact .top {
-      margin-bottom: 8px;
-    }
-    body.panel-compact .ctx-card {
-      padding: 8px 9px;
-      margin-bottom: 8px;
-    }
-    body.panel-compact .ctx-head {
-      margin-bottom: 4px;
-    }
-    body.panel-compact .ctx-strip {
-      padding: 5px 7px;
-      min-height: 26px;
-    }
-    body.panel-compact .ctx-text {
-      font-size: 11px;
-    }
-    body.panel-compact .foot {
-      margin-top: 8px;
+    .ctx-base {
       padding-top: 6px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .micro {
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .tec {
+      font-family: var(--font-mono);
       font-size: 10px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--border-subtle);
+      padding: 2px 6px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+    .seq {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .contexto.warn .seq {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--amber);
+      white-space: normal;
+    }
+    .escopo {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-hairline);
+      padding: 2.5px 8px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .escopo .bola {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-secondary);
+      flex: none;
+    }
+    .escopo.sel {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: #fff;
+    }
+    .escopo.sel .bola {
+      background: var(--accent-from);
+      box-shadow: 0 0 8px var(--accent-glow);
+    }
+    .ajuda {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    @media (max-width: 270px) {
-      .ver-pill { display: none; }
+    @media (max-width: 330px) {
+      .chip { display: none; }
+      .ctx-topo, .ctx-base { flex-direction: column; align-items: flex-start; gap: 5px; }
     }
+    @media (max-width: 250px) { .ver { display: none; } }
   </style>
 </head>
 <body data-adobe="true">
-  <header class="top">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
+  <header>
+    <div class="marca">
+      <div class="logo" aria-hidden="true">
         <svg viewBox="0 0 722.36 722.36">
-          <rect fill="#5b8cff" width="722.36" height="722.36" rx="128" ry="128" />
-          <path fill="#ffffff" d="M550.64,561.37H168.59c-4.19,0-7.59-3.4-7.59-7.59V171.73l389.63,389.63ZM553.77,161H171.72l389.63,389.63V168.58c0-4.17-3.39-7.59-7.59-7.59Z" />
+          <defs>
+            <linearGradient id="nvfLogoGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#3B82F6"/>
+              <stop offset="100%" stop-color="#2563EB"/>
+            </linearGradient>
+          </defs>
+          <rect fill="url(#nvfLogoGrad)" width="722.36" height="722.36"/>
+          <path fill="#FFFFFF" d="M550.64,561.37H168.59c-4.19,0-7.59-3.4-7.59-7.59V171.73l389.63,389.63ZM553.77,161H171.72l389.63,389.63V168.58c0-4.17-3.39-7.59-7.59-7.59Z"/>
         </svg>
       </div>
-      <span class="brand-name">Noe VFX</span>
-      <span class="ver-pill" id="panelVer">v3.2.4</span>
+      <span class="nome">Noe VFX</span>
+      <button class="ver" id="panelVer" type="button" title="Clique para verificar atualizações">v3.2.5</button>
     </div>
-    <div class="srv-pill ok" id="appPill" role="status">
-      <span class="srv-dot"></span>
-      <span id="app">DEMONSTRAÇÃO</span>
+    <div class="selos">
+      <div class="pilula ok" id="appPill">
+        <span class="ponto"><i class="pulso"></i></span>
+        <span id="app">DEMONSTRAÇÃO</span>
+      </div>
+      <button id="updBtn" class="icobtn oculto" type="button" title="Atualização disponível">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16V8"/><path d="M8.5 11.5 12 8l3.5 3.5"/></svg>
+        <i class="badge"></i>
+      </button>
+      <span class="chip" title="Noe VFX Downloader for Editors">Editors</span>
     </div>
   </header>
 
-  <section class="ctx-card ok" id="ctxCard">
-    <div class="ctx-head">
-      <span class="ctx-label">Projeto ativo</span>
-      <span class="ctx-host" id="hostName">Editor</span>
+  <div class="pop oculto" id="upd" role="dialog" aria-label="Atualização">
+    <div class="rot" id="updRot">Atualização</div>
+    <div class="valor" id="updTxt">Nova versão disponível.</div>
+    <button id="bUpd" type="button">Atualizar agora</button>
+    <div class="mini" id="updMini"></div>
+  </div>
+
+  <section class="contexto" id="ctxCard">
+    <span class="ctx-bar" aria-hidden="true"></span>
+    <div class="ctx-topo">
+      <span class="micro">Projeto ativo</span>
+      <span class="tec" id="hostName">Premiere Pro</span>
     </div>
-    <div class="ctx-strip">
-      <span class="ctx-dot"></span>
-      <div id="info" class="ctx-text">Filme de marca.prproj</div>
+    <div class="seq" id="info">Filme de marca.prproj</div>
+    <div class="ctx-base">
+      <span class="escopo sel" id="ctxScope"><span class="bola"></span><span id="ctxBin">_Noe VFX Downloader</span></span>
+      <span class="ajuda" id="ctxHint">importa direto no projeto</span>
     </div>
   </section>
 
   <main id="collection"></main>
-
-  <footer class="foot">
-    <span>Bin: _Noe VFX Downloader</span>
-    <span>for Editors</span>
-  </footer>
 
 
 

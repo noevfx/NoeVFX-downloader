@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Popup v3.2.4 (i18n pt/en)
+   Noe VFX Downloader — Popup v3.2.5 (i18n pt/en)
    ========================================================================== */
 "use strict";
 
@@ -64,6 +64,26 @@ function prettyFolder(p) {
   return parts.slice(-2).join("/") || p;
 }
 
+function syncPopupTracks() {
+  const qq = $("quickQuality");
+  const qt = $("qualTrack");
+  if (qq && qt) {
+    const qBtns = Array.from(qt.querySelectorAll("[data-qval]"));
+    const qi = Math.max(0, qBtns.findIndex((b) => b.getAttribute("data-qval") === qq.value));
+    qt.style.setProperty("--idx", String(qi));
+    qBtns.forEach((b, i) => b.classList.toggle("ativo", i === qi));
+  }
+  const cb = $("compatBox");
+  const ct = $("compatTrack");
+  if (cb && ct) {
+    const on = !!cb.checked;
+    ct.style.setProperty("--idx", on ? "1" : "0");
+    ct.querySelectorAll("[data-cval]").forEach((b) => {
+      b.classList.toggle("ativo", (b.getAttribute("data-cval") === "1") === on);
+    });
+  }
+}
+
 function applyConfig(c) {
   if (!c) return;
   if ((!cfg || cfg.default_quality !== c.default_quality) && $("quickQuality")) $("quickQuality").value = ["best","1080","720"].includes(c.default_quality) ? c.default_quality : "best";
@@ -77,6 +97,8 @@ function applyConfig(c) {
   fabBtn.title = on ? t("iconEnabled") : t("iconDisabled");
   const cb = $("compatBox");
   if (cb) cb.checked = c.compat_h264 === true;
+  if ($("compatChave") && $("compatRow")) $("compatChave").hidden = $("compatRow").hidden;
+  syncPopupTracks();
 }
 
 async function loadConfig(force) {
@@ -646,14 +668,36 @@ settingsBtn.addEventListener("click", () => chrome.runtime.openOptionsPage());
 changeFolderBtn.addEventListener("click", () => chrome.runtime.openOptionsPage());
 setupBtn.addEventListener("click", () => chrome.runtime.openOptionsPage());
 
+if ($("qualTrack")) {
+  $("qualTrack").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-qval]");
+    if (!btn || !$("quickQuality")) return;
+    $("quickQuality").value = btn.getAttribute("data-qval");
+    syncPopupTracks();
+  });
+}
+if ($("compatTrack")) {
+  $("compatTrack").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-cval]");
+    if (!btn || !$("compatBox")) return;
+    const want = btn.getAttribute("data-cval") === "1";
+    if ($("compatBox").checked !== want) {
+      $("compatBox").checked = want;
+      $("compatBox").dispatchEvent(new Event("change"));
+    }
+  });
+}
+
 $("compatBox").addEventListener("change", async (e) => {
   const on = e.target.checked;
+  syncPopupTracks();
   const r = await send({ type: "SAVE_CONFIG", patch: { compat_h264: on } });
   if (r && r.ok && r.config) {
     applyConfig(r.config);
     statusEl.textContent = on ? t("compatOnMsg") : t("compatOffMsg");
   } else {
     e.target.checked = !on;
+    syncPopupTracks();
     statusEl.textContent = t("saveFailMsg");
   }
 });

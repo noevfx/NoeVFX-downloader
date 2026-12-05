@@ -1,6 +1,6 @@
 /* ==========================================================================
    Links e playlists: componente compartilhado pelo navegador e pelo painel CEP.
-   tools/build.py empacota este mesmo arquivo no painel Adobe. Sem dependências.
+   Controles deslizantes (.c-chaves / .c-trilho / .c-marca-sel) idênticos ao A2R Link.
    ========================================================================== */
 (function (global) {
   "use strict";
@@ -13,8 +13,20 @@
       '</svg>' +
     '</span>';
 
+  const ICO = {
+    paste: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+    type: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3V9z"/></svg>',
+    video: '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>',
+    audio: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+    codec: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>',
+    send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  };
+
   function extractLinks(text) {
-    // Uma URL pode conter outra URL em um parâmetro: não dividir cegamente em todo "https".
     const values = String(text || "").match(/https?:\/\/[^\s<>"']+/gi) || [];
     return Array.from(
       new Set(
@@ -54,6 +66,12 @@
       { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
     ));
 
+  function setTrackIndex(trackEl, count, idx) {
+    if (!trackEl) return;
+    trackEl.style.setProperty("--n", String(Math.max(1, count)));
+    trackEl.style.setProperty("--idx", String(Math.max(0, idx)));
+  }
+
   function mount(root, options) {
     const api = options.api;
     const forced = options.target || "";
@@ -75,73 +93,109 @@
     root.classList.add("collection");
     if (forced) root.classList.add("c-adobe");
 
-    root.innerHTML =
-      '<div data-c="viewBar" class="c-view-bar" ' + (forced ? "" : "hidden") + '>' +
-        '<span data-c="viewLabel" class="c-view-tag">Modo compacto</span>' +
-        '<button type="button" data-c="viewToggle" class="c-secondary">Modo completo</button>' +
-      '</div>' +
+    const destOptions = options.editors
+      ? [
+          ["default", "Pasta"],
+          ["custom", "Outra…"],
+          ["premiere", "Premiere"],
+          ["aftereffects", "After"],
+        ]
+      : [
+          ["default", "Pasta padrão"],
+          ["custom", "Outra pasta…"],
+        ];
 
+    root.innerHTML =
       '<div class="c-intro">' +
         '<h2>Escolha o que baixar.</h2>' +
         '<p>Um vídeo, vários links ou uma playlist. Você decide o que vem.</p>' +
       '</div>' +
 
       '<section class="c-card">' +
-        '<span class="c-sec-title">Links e playlists</span>' +
-        '<label class="c-label">' +
-          '<span>Cole os endereços aqui</span>' +
-          '<textarea data-c="links" rows="2" spellcheck="false" placeholder="Cole um link ou a lista inteira do seu documento"></textarea>' +
-        '</label>' +
+        '<div class="c-card-head">' +
+          '<span class="c-sec-title">Links e playlists</span>' +
+          '<div class="c-head-right">' +
+            '<span class="c-conta" data-c="sourceBadge">0</span>' +
+            '<div data-c="viewBar" class="c-trilho c-trilho-mini" style="--n:2;--idx:0" ' + (forced ? "" : "hidden") + '>' +
+              '<span class="c-marca-sel"></span>' +
+              '<button type="button" class="c-lado ativo" data-c="viewCompact">Compacto</button>' +
+              '<button type="button" class="c-lado" data-c="viewFull">Completo</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<textarea data-c="links" rows="2" spellcheck="false" placeholder="Cole um link ou a lista inteira do seu documento"></textarea>' +
         '<div class="c-input-actions">' +
-          '<span data-c="sourceCount" class="c-muted">Cada link colado vira um item separado.</span>' +
-          '<button type="button" data-c="add" class="c-secondary">Adicionar links</button>' +
+          '<span data-c="sourceCount" class="c-muted">Cada colagem vira um item separado.</span>' +
+          '<div class="c-dupla">' +
+            '<button type="button" data-c="paste" class="c-secondary" title="Colar da área de transferência">' + ICO.paste + '<span>Colar</span></button>' +
+            '<button type="button" data-c="add" class="c-secondary">' + ICO.plus + '<span>Adicionar</span></button>' +
+          '</div>' +
         '</div>' +
       '</section>' +
 
-      '<section class="c-card">' +
-        '<span class="c-sec-title">Formato</span>' +
-        '<div class="c-settings">' +
-          '<div class="c-label">' +
-            '<span>Baixar como</span>' +
-            '<div class="c-segment" role="group" aria-label="Tipo de mídia">' +
-              '<button type="button" data-c="video" aria-pressed="true">Vídeo</button>' +
-              '<button type="button" data-c="audio" aria-pressed="false">Só áudio</button>' +
-            '</div>' +
+      '<section class="c-chaves">' +
+        '<div class="c-chave">' +
+          '<span class="c-cat">' + ICO.type + '<span>Tipo</span></span>' +
+          '<div class="c-trilho" data-c="mediaTrack" style="--n:2;--idx:0" role="radiogroup" aria-label="Tipo de mídia">' +
+            '<span class="c-marca-sel"></span>' +
+            '<button type="button" class="c-lado ativo" data-c="video" aria-pressed="true">' + ICO.video + '<span>Vídeo</span></button>' +
+            '<button type="button" class="c-lado" data-c="audio" aria-pressed="false">' + ICO.audio + '<span>Só áudio</span></button>' +
           '</div>' +
-          '<label class="c-label">' +
-            '<span data-c="formatLabel">Qualidade do vídeo</span>' +
-            '<select data-c="format"></select>' +
-          '</label>' +
         '</div>' +
-        '<div data-c="audioHint" class="c-faint" hidden>' +
-          'MP3 é uma escolha prática para música. WAV e FLAC não recuperam qualidade perdida no original.' +
+
+        '<div class="c-chave">' +
+          '<span class="c-cat">' + ICO.sliders + '<span data-c="formatLabel">Qualidade</span></span>' +
+          '<div class="c-trilho" data-c="formatTrack" role="radiogroup"></div>' +
+          '<select data-c="format" hidden></select>' +
         '</div>' +
-        '<div data-c="destination">' +
-          '<label class="c-label">' +
-            '<span>Enviar para</span>' +
-            '<select data-c="dest">' +
-              '<option value="default">Minha pasta de downloads</option>' +
-              '<option value="custom">Escolher outra pasta…</option>' +
-              (options.editors
-                ? '<option value="premiere">Premiere Pro · projeto aberto</option>' +
-                  '<option value="aftereffects">After Effects · projeto aberto</option>'
-                : '') +
-            '</select>' +
-          '</label>' +
+
+        '<div class="c-chave" data-c="destination">' +
+          '<span class="c-cat">' + ICO.folder + '<span>Destino</span></span>' +
+          '<div class="c-trilho" data-c="destTrack" style="--n:' + destOptions.length + ';--idx:0" role="radiogroup">' +
+            '<span class="c-marca-sel"></span>' +
+            destOptions.map(([val, lbl], i) =>
+              '<button type="button" class="c-lado' + (i === 0 ? ' ativo' : '') + '" data-dest-val="' + val + '"><span>' + lbl + '</span></button>'
+            ).join("") +
+          '</div>' +
+          '<select data-c="dest" hidden>' +
+            destOptions.map(([val, lbl]) => '<option value="' + val + '">' + lbl + '</option>').join("") +
+          '</select>' +
         '</div>' +
-        '<div class="c-faint" data-c="destInfo"></div>' +
-        '<button data-c="pick" class="c-secondary" type="button" hidden>Escolher pasta…</button>' +
-        '<label data-c="compatRow" class="c-check-wrap c-muted">' +
-          '<input data-c="compat" type="checkbox" />' +
-          CB_SVG +
-          '<span>Preparar vídeo em H.264 quando necessário</span>' +
-        '</label>' +
+
+        '<div class="c-sub-row" data-c="destMeta">' +
+          '<span class="c-faint" data-c="destInfo"></span>' +
+          '<button data-c="pick" class="c-link" type="button" hidden>Escolher pasta…</button>' +
+        '</div>' +
+
+        '<div class="c-chave" data-c="compatRow">' +
+          '<span class="c-cat">' + ICO.codec + '<span>Codec</span></span>' +
+          '<div class="c-trilho" data-c="compatTrack" style="--n:2;--idx:0" role="radiogroup">' +
+            '<span class="c-marca-sel"></span>' +
+            '<button type="button" class="c-lado ativo" data-compat-val="0"><span>Original</span></button>' +
+            '<button type="button" class="c-lado" data-compat-val="1"><span>H.264 (Editores)</span></button>' +
+          '</div>' +
+          '<input data-c="compat" type="checkbox" hidden />' +
+        '</div>' +
+
+        '<div data-c="audioHint" class="c-sub-row c-faint" hidden>' +
+          '<span>MP3 é ideal para música e revisão; WAV preserva áudio sem compressão adicional.</span>' +
+        '</div>' +
       '</section>' +
+
+      '<button type="button" class="c-go" data-c="go" disabled>' +
+        '<span class="c-sheen" aria-hidden="true"></span>' +
+        ICO.send +
+        '<span data-c="goTxt">Adicione os links para continuar</span>' +
+        '<span class="c-tecla">Ctrl ↵</span>' +
+      '</button>' +
+
+      '<div data-c="message" role="status" aria-live="polite" class="c-message"></div>' +
 
       '<details data-c="review" class="c-review" open>' +
         '<summary>' +
-          '<svg class="c-review-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>' +
+          '<svg class="c-review-caret" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>' +
           '<span data-c="reviewLabel">Conferir seleção</span>' +
+          '<span class="c-conta" data-c="reviewCount">0</span>' +
         '</summary>' +
         '<div class="c-review-body">' +
           '<div data-c="sources" class="c-sources"></div>' +
@@ -161,15 +215,12 @@
         '</div>' +
       '</details>' +
 
-      '<div data-c="message" role="status" aria-live="polite" class="c-message"></div>' +
-      '<button type="button" class="c-go" data-c="go" disabled>Adicione os links para continuar</button>' +
-
       '<section class="c-run-card">' +
         '<div class="c-run-head">' +
-          '<span class="c-sec-title">Andamento</span>' +
+          '<span class="c-sec-title">Detalhes do envio</span>' +
           '<span>' +
             '<button type="button" class="c-link" data-c="clearP" hidden>Limpar</button> ' +
-            '<button type="button" class="c-link" data-c="cancel" hidden>Cancelar lista</button>' +
+            '<button type="button" class="c-link" data-c="cancel" hidden>Cancelar fila</button>' +
           '</span>' +
         '</div>' +
         '<div data-c="progress" class="c-progress"></div>' +
@@ -179,11 +230,34 @@
     let customDir = "";
     let compact = !!forced && options.viewMode !== "full";
 
+    function syncCompatTrack() {
+      const on = !!$("compat").checked;
+      const tr = $("compatTrack");
+      setTrackIndex(tr, 2, on ? 1 : 0);
+      tr.querySelectorAll(".c-lado").forEach((b) => {
+        b.classList.toggle("ativo", (b.getAttribute("data-compat-val") === "1") === on);
+      });
+      $("compatRow").classList.toggle("travada", !!$("compat").disabled);
+    }
+
+    function syncDestTrack() {
+      const val = $("dest").value;
+      const tr = $("destTrack");
+      const btns = Array.from(tr.querySelectorAll("[data-dest-val]"));
+      const idx = Math.max(0, btns.findIndex((b) => b.getAttribute("data-dest-val") === val));
+      setTrackIndex(tr, btns.length, idx);
+      btns.forEach((b, i) => b.classList.toggle("ativo", i === idx));
+    }
+
     function viewMode(value, save) {
       compact = !!forced && value === "compact";
       root.classList.toggle("c-compact", compact);
-      $("viewLabel").textContent = compact ? "Modo compacto" : "Modo completo";
-      $("viewToggle").textContent = compact ? "Modo completo" : "Modo compacto";
+      const vb = $("viewBar");
+      if (vb) {
+        setTrackIndex(vb, 2, compact ? 0 : 1);
+        $("viewCompact").classList.toggle("ativo", compact);
+        $("viewFull").classList.toggle("ativo", !compact);
+      }
       $("review").open = !compact || entries.some((it) => it.collectionSource);
       if (save && options.saveViewMode) options.saveViewMode(compact ? "compact" : "full");
       if (options.onViewMode) options.onViewMode(compact ? "compact" : "full");
@@ -192,9 +266,9 @@
 
     if (forced) {
       $("destination").hidden = true;
-      $("destInfo").hidden = true;
+      $("destMeta").hidden = true;
     }
-    $("compatRow").hidden = !options.editors;
+    $("compatRow").hidden = !options.editors || !!forced;
 
     const target = () => forced || $("dest").value;
 
@@ -209,26 +283,46 @@
       const adobe = /^(premiere|aftereffects)$/.test(target());
       const values = audio
         ? [
-            ["mp3", "MP3 · Mais compatível"],
-            ["m4a", "M4A · Áudio AAC"],
+            ["mp3", "MP3"],
+            ["m4a", "M4A"],
             ["wav", "WAV"],
             ...(!adobe ? [["flac", "FLAC"], ["opus", "Opus"]] : []),
           ]
         : [
-            ["best", "Nativa · Máxima disponível"],
-            ["1080", "1080p · Full HD"],
-            ["720", "720p · HD"],
+            ["best", "Nativa"],
+            ["1080", "1080p"],
+            ["720", "720p"],
           ];
+
       $("format").innerHTML = values
         .map(([v, label]) => '<option value="' + v + '">' + label + "</option>")
         .join("");
       if (values.some((v) => v[0] === previous)) $("format").value = previous;
       else if (!audio && ["best", "1080", "720"].includes(options.quality)) $("format").value = options.quality;
-      $("formatLabel").textContent = audio ? "Formato do áudio" : "Qualidade do vídeo";
-      $("audioHint").hidden = !audio;
+
+      const cur = $("format").value;
+      const curIdx = Math.max(0, values.findIndex((v) => v[0] === cur));
+      const fTrack = $("formatTrack");
+      fTrack.innerHTML =
+        '<span class="c-marca-sel"></span>' +
+        values
+          .map(
+            ([v, label], i) =>
+              '<button type="button" class="c-lado' + (i === curIdx ? " ativo" : "") + '" data-fmt-val="' + v + '"><span>' + label + "</span></button>"
+          )
+          .join("");
+      setTrackIndex(fTrack, values.length, curIdx);
+
+      setTrackIndex($("mediaTrack"), 2, audio ? 1 : 0);
+      $("video").classList.toggle("ativo", !audio);
+      $("audio").classList.toggle("ativo", audio);
       $("video").setAttribute("aria-pressed", String(!audio));
       $("audio").setAttribute("aria-pressed", String(audio));
-      $("compatRow").hidden = !options.editors || audio;
+
+      $("formatLabel").textContent = audio ? "Formato" : "Qualidade";
+      $("audioHint").hidden = !audio;
+      $("compatRow").hidden = !options.editors || audio || !!forced;
+      syncCompatTrack();
       summary();
     }
 
@@ -236,9 +330,11 @@
       const selected = entries.filter((it) => it.selected && it.available !== false);
       const available = entries.filter((it) => it.available !== false);
       $("count").textContent = selected.length + " de " + entries.length + " selecionados";
+      $("reviewCount").textContent = selected.length + "/" + entries.length;
+      $("sourceBadge").textContent = String(sources.length);
       $("all").checked = available.length > 0 && selected.length === available.length;
       $("all").indeterminate = selected.length > 0 && selected.length < available.length;
-      $("reviewLabel").textContent = "Conferir seleção · " + selected.length + " de " + entries.length;
+      $("reviewLabel").textContent = "Conferir seleção";
       $("review").hidden = compact && !entries.length && !sources.length;
       root.classList.toggle("c-has-progress", !!$("progress").children.length);
       $("go").disabled = busy || submitting || !selected.length;
@@ -248,7 +344,7 @@
       const importing = /^(premiere|aftereffects)$/.test(target());
       const format = $("format").value;
 
-      $("go").textContent = submitting
+      $("goTxt").textContent = submitting
         ? "Enviando a lista…"
         : busy
         ? "Lendo a playlist…"
@@ -257,7 +353,7 @@
         : (importing ? "Baixar e importar " : "Baixar ") +
           count + " " +
           (audio ? (count === 1 ? "áudio" : "áudios") : (count === 1 ? "vídeo" : "vídeos")) +
-          (audio ? " em " + format.toUpperCase() : format === "best" ? " na qualidade nativa" : " em " + format + "p");
+          (audio ? " · " + format.toUpperCase() : format === "best" ? " · Nativa" : " · " + format + "p");
     }
 
     function render() {
@@ -298,8 +394,9 @@
         ))
         .join("");
 
-      $("sourceCount").textContent =
-        sources.length + (sources.length === 1 ? " link identificado" : " links identificados");
+      $("sourceCount").textContent = sources.length
+        ? sources.length + (sources.length === 1 ? " link pronto na seleção" : " links prontos na seleção")
+        : "Cada colagem vira um item separado.";
       summary();
     }
 
@@ -372,12 +469,13 @@
 
     async function destination() {
       const d = target();
+      syncDestTrack();
       $("pick").hidden = d !== "custom";
       $("destInfo").textContent = /^(premiere|aftereffects)$/.test(d)
-        ? "O projeto precisa estar aberto e salvo. Os arquivos entram em _Noe VFX Downloader."
+        ? "Projeto aberto e salvo → importa em _Noe VFX Downloader"
         : d === "custom"
         ? customDir || "Escolha a pasta antes de começar."
-        : config.output_dir || "Pasta configurada no app local";
+        : config.output_dir || "Pasta padrão configurada no app local";
       $("compat").disabled = /^(premiere|aftereffects)$/.test(d);
       if ($("compat").disabled) $("compat").checked = true;
       else if (wasAdobe) $("compat").checked = config.compat_h264 === true;
@@ -422,8 +520,14 @@
                     : "Baixado · aguardando importação no editor"
                   : "Concluído"
                 : it.progress || "Baixando…";
-            const cls = isErr ? "c-error" : isDone ? "c-ok" : "c-busy";
-            return '<div class="c-result ' + cls + '"><b>' + esc(it.title || it.url) + '</b><span>' + esc(state) + '</span></div>';
+            const tagCls = isErr ? "c-tag-err" : isDone ? "c-tag-ok" : "c-tag-busy";
+            const tagLbl = isErr ? "ERR" : isDone ? "DONE" : "RUN";
+            return (
+              '<div class="c-result">' +
+                '<span class="c-tag ' + tagCls + '">' + tagLbl + '</span>' +
+                '<div class="c-result-body"><b>' + esc(it.title || it.url) + '</b><span>' + esc(state) + '</span></div>' +
+              '</div>'
+            );
           })
           .join("");
         summary();
@@ -455,9 +559,20 @@
     $("links").addEventListener("input", () => {
       $("add").disabled = !$("links").value.trim();
     });
-    $("viewToggle").addEventListener("click", () => viewMode(compact ? "full" : "compact", true));
+    $("paste").addEventListener("click", async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const txt = await navigator.clipboard.readText();
+          if (txt) { await add(txt); return; }
+        }
+      } catch (_) {}
+      $("links").focus();
+      try { document.execCommand("paste"); } catch (_) {}
+    });
+    if ($("viewCompact")) $("viewCompact").addEventListener("click", () => viewMode("compact", true));
+    if ($("viewFull")) $("viewFull").addEventListener("click", () => viewMode("full", true));
     $("links").addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.shiftKey) {
+      if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
         add(event.target.value);
       }
@@ -502,6 +617,36 @@
       media = "audio";
       formats();
     });
+    $("formatTrack").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-fmt-val]");
+      if (!btn) return;
+      $("format").value = btn.getAttribute("data-fmt-val");
+      const btns = Array.from($("formatTrack").querySelectorAll("[data-fmt-val]"));
+      const idx = Math.max(0, btns.indexOf(btn));
+      setTrackIndex($("formatTrack"), btns.length, idx);
+      btns.forEach((b, i) => b.classList.toggle("ativo", i === idx));
+      summary();
+    });
+    $("destTrack").addEventListener("click", async (ev) => {
+      const btn = ev.target.closest("[data-dest-val]");
+      if (!btn) return;
+      const val = btn.getAttribute("data-dest-val");
+      $("dest").value = val;
+      await destination();
+      if (val === "custom" && !customDir) {
+        const r = await api("POST", "/pick-folder", {});
+        if (r.ok && r.data && r.data.path) {
+          customDir = r.data.path;
+          destination();
+        }
+      }
+    });
+    $("compatTrack").addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-compat-val]");
+      if (!btn || $("compat").disabled) return;
+      $("compat").checked = btn.getAttribute("data-compat-val") === "1";
+      syncCompatTrack();
+    });
     $("format").addEventListener("change", summary);
     $("dest").addEventListener("change", destination);
     $("pick").addEventListener("click", async () => {
@@ -511,7 +656,8 @@
         destination();
       }
     });
-    $("go").addEventListener("click", async () => {
+
+    async function submitBatch() {
       if ($("links").value.trim()) {
         await add($("links").value);
         return;
@@ -525,6 +671,7 @@
       submitting = true;
       summary();
       try {
+        const useCompat = forced ? true : $("compat").checked;
         const r = await api("POST", "/batch", {
           items: selected.map((it) => ({
             url: it.url,
@@ -537,7 +684,7 @@
           audio_format: media === "audio" ? $("format").value : "m4a",
           target: /^(premiere|aftereffects)$/.test(target()) ? target() : "",
           outDir: target() === "custom" ? customDir : "",
-          compat: $("compat").checked,
+          compat: useCompat,
         });
         if (!r.ok) {
           throw new Error((r.data && r.data.error) || "Não consegui iniciar. Confira se o app local está atualizado.");
@@ -553,7 +700,18 @@
         submitting = false;
         summary();
       }
-    });
+    }
+
+    $("go").addEventListener("click", submitBatch);
+    if (typeof document !== "undefined" && document.addEventListener) {
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && !$("go").disabled) {
+          ev.preventDefault();
+          submitBatch();
+        }
+      });
+    }
+
     $("cancel").addEventListener("click", async () => {
       await api("POST", "/batch/cancel", { id: batch });
       poll();
@@ -584,7 +742,7 @@
         return;
       }
       config = r.data || {};
-      $("compat").checked = config.compat_h264 === true;
+      $("compat").checked = forced ? true : config.compat_h264 === true;
       destination();
     });
 

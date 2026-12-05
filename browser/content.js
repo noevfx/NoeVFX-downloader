@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Content Script v3.2.7  (noevfx.com)
+   Noe VFX Downloader — Content Script v3.2.8  (noevfx.com)
    - Ícone flutuante sobre QUALQUER <video> (Shadow DOM, sem conflito)
    - Arrastável dentro da área do vídeo (posição salva por site)
    - Some sozinho após 2 s com o mouse parado
@@ -1387,8 +1387,13 @@
           const id = m[1];
           const url = `https://www.youtube.com/watch?v=${id}`;
           if (seen.has(url)) continue;
-          const tEl = card.querySelector("#video-title, #video-title-link, h3 a, .yt-lockup-metadata-view-model-wiz__title, a.shortsLockupViewModelHostEndpoint");
-          const title = ((tEl && (tEl.getAttribute("title") || tEl.textContent)) || link.getAttribute("title") || "YouTube").replace(/\s+/g, " ").trim();
+          const tEl = card.querySelector("#video-title, #video-title-link, h3 a, a[class*='title'], [class*='title'] a, .yt-lockup-metadata-view-model-wiz__title, a.shortsLockupViewModelHostEndpoint, h3");
+          const rawTitle = (tEl && (tEl.getAttribute("title") || tEl.textContent))
+            || link.getAttribute("title")
+            || link.getAttribute("aria-label")
+            || (card.querySelector("img[alt]") && card.querySelector("img[alt]").getAttribute("alt"))
+            || "YouTube";
+          const title = String(rawTitle).replace(/\s+/g, " ").trim().slice(0, 120) || "YouTube";
           const img = card.querySelector("img[src^='http']");
           const cardThumb = (img && img.src && !/\/s\.ytimg\.com\/|pixel|blank/i.test(img.src)) ? img.src : `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
           push(url, "YouTube", cardThumb, title, vis ? 2 : 1);
@@ -2677,8 +2682,8 @@
     } catch (_) {}
   }
 
-  // Sites de página única (TikTok, Instagram, YouTube...) trocam de vídeo sem recarregar a aba. Sem isto a lista
-  // e a miniatura ficavam presas na PRIMEIRA página aberta.
+  // Sites de página única (TikTok, Instagram, YouTube...) trocam de vídeo sem recarregar a aba.
+  // Limpa apenas a miniatura/âncoras da página anterior e mantém o histórico rolante dos 10 últimos vídeos na aba.
   const baseUrl = () => location.href.split("#")[0];
   let lastHref = baseUrl();
   function onPageChange() {
@@ -2689,7 +2694,7 @@
     state.thumb = "";
     netList.length = 0;
     netSet.clear();
-    try { chrome.runtime.sendMessage({ type: "RESET_TAB" }, () => { void chrome.runtime.lastError; }); } catch (_) {}
+    try { chrome.runtime.sendMessage({ type: "RESET_META" }, () => { void chrome.runtime.lastError; }); } catch (_) {}
     setTimeout(() => { publish(true); injectYouTubeButton(); }, 500);
   }
 

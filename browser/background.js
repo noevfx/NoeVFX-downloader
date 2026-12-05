@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Service Worker v3.2.7  (noevfx.com)
+   Noe VFX Downloader — Service Worker v3.2.8  (noevfx.com)
    - Detecção persistente (sobrevive à suspensão do service worker)
    - Detecta por extensão de arquivo E pelo tipo do conteúdo (Content-Type)
    - Badge vermelho com número branco = vídeos encontrados na aba
@@ -91,6 +91,10 @@ function groupKey(url, collapseDigits) {
     let p = u.pathname;
     if (/\.(m3u8|mpd)$/i.test(p)) p = p.replace(/\/[^/]*$/, "");
     if (collapseDigits) p = p.replace(/\d+/g, "#");
+    // Vídeos identificados por query param (ex.: youtube.com/watch?v=ID, facebook.com/watch/?v=ID)
+    // nunca podem cair no mesmo grupo só porque compartilham /watch
+    const vid = u.searchParams.get("v") || u.searchParams.get("video_id");
+    if (vid) return u.hostname + p + "?v=" + vid;
     return u.hostname + p;
   } catch (_) {
     return url;
@@ -836,7 +840,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // vindo de um iframe (player embutido): o Referer certo é o do iframe
         let frameRef = "";
         if (sender.frameId && isHttp(sender.url)) frameRef = sender.url.slice(0, 2000);
-        if (Array.isArray(msg.items)) msg.items.slice(0, 120).forEach((it) => it && addStream(ownTab, it.url, it.kind, { ...it, ref: frameRef }));
+        if (Array.isArray(msg.items)) {
+          const batch = msg.items.slice(0, 120);
+          // Insere de trás para frente para que o 1º item do lote fique no topo (addStream usa unshift)
+          for (let i = batch.length - 1; i >= 0; i--) {
+            const it = batch[i];
+            if (it) addStream(ownTab, it.url, it.kind, { ...it, ref: frameRef });
+          }
+        }
         return { ok: true, count: listOf(ownTab).length };
       }
 
@@ -888,7 +899,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
         if (res && Array.isArray(res.items)) {
           if (res.thumb) setThumb(tabId, res.thumb, res.title);
-          res.items.forEach((it) => addStream(tabId, it.url, it.kind, it));
+          for (let i = res.items.length - 1; i >= 0; i--) {
+            const it = res.items[i];
+            if (it) addStream(tabId, it.url, it.kind, it);
+          }
         }
         return {
           ok: true,
@@ -897,7 +911,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         };
       }
 
-      case "RESET_TAB": {                    // o content script pede para zerar a PRÓPRIA aba (troca de vídeo no YouTube)
+      case "RESET_META": {                   // SPA trocou de vídeo/URL sem recarregar: limpa thumb/título da página mas mantém histórico rolante dos 10 últimos
+        if (ownTab != null) {
+          THUMB.delete(ownTab);
+          PAGE_TITLE.delete(ownTab);
+          scheduleFlush(ownTab);
+        }
+        return { ok: true };
+      }
+
+      case "RESET_TAB": {                    // o content script pede para zerar a PRÓPRIA aba
         if (ownTab != null) clearTab(ownTab);
         return { ok: true };
       }

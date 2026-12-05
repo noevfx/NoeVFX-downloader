@@ -6,6 +6,13 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [3.2.8] — 2026-12-05
+
+- **Todos os vídeos da página inicial do YouTube listados individualmente:** corrigido `groupKey()` em `background.js` para incluir `?v=<id>`, evitando que vídeos diferentes de `youtube.com/watch?v=...` (e `facebook.com/watch/?v=...`) fossem colapsados em um único item (`YouTube +9`). Melhorada também a leitura do título real de cada card da home.
+- **Histórico rolante dos 10 últimos vídeos preservado no Instagram, TikTok e YouTube Shorts:** ao trocar de vídeo sem recarregar a página (SPA), `content.js` agora limpa apenas os metadados temporários (`RESET_META`) em vez de zerar a aba inteira (`RESET_TAB`), permitindo que cada vídeo novo entre no topo, empurre os anteriores para baixo e elimine automaticamente o mais antigo após 10 vídeos.
+
+---
+
 ## [3.2.7] — 2026-12-05
 
 - **Histórico rolante limitado a no máximo 10 vídeos por aba:** ao rolar feeds infinitos (TikTok, Instagram Reels, X, LinkedIn e YouTube Home), a extensão mantém apenas os 10 vídeos mais recentes — sem acumular dezenas ou centenas de itens antigos na lista nem no badge. Vídeos revistos/tocados sobem novamente para o topo, e na página inicial do YouTube os cards visíveis na tela têm prioridade.

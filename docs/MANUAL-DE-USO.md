@@ -1,6 +1,6 @@
 # Do vídeo ao seu projeto
 
-**Manual 3.2.7** · [Versão ilustrada e interativa](https://noevfx.github.io/NoeVFX-downloader/) · [Downloads publicados](https://github.com/noevfx/NoeVFX-downloader/releases)
+**Manual 3.2.8** · [Versão ilustrada e interativa](https://noevfx.github.io/NoeVFX-downloader/) · [Downloads publicados](https://github.com/noevfx/NoeVFX-downloader/releases)
 
 Encontre referências no navegador e envie ao Premiere ou After Effects. Recebeu links do cliente? Cole no painel e continue editando. Uma playlist de músicas também pode virar uma seleção de áudios — e todo arquivo baixado pelo navegador já aparece na bandeja nativa de downloads para você arrastar sem precisar abrir pastas.
 

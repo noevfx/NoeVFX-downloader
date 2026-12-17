@@ -1,6 +1,6 @@
 # Do vídeo ao seu projeto
 
-**Manual 3.2.10** · [Versão ilustrada e interativa](https://noevfx.github.io/NoeVFX-downloader/) · [Downloads publicados](https://github.com/noevfx/NoeVFX-downloader/releases)
+**Manual 3.2.11** · [Versão ilustrada e interativa](https://noevfx.github.io/NoeVFX-downloader/) · [Downloads publicados](https://github.com/noevfx/NoeVFX-downloader/releases)
 
 Encontre referências no navegador e envie ao Premiere ou After Effects. Recebeu links do cliente? Cole no painel e continue editando. Uma playlist de músicas também pode virar uma seleção de áudios — e todo arquivo baixado pelo navegador já aparece na bandeja nativa de downloads para você arrastar sem precisar abrir pastas.
 
@@ -18,31 +18,31 @@ A extensão é para **Chromium**: Chrome, Edge, Brave, Opera, Vivaldi e compatí
 
 [Instalação com telas e etapas Adobe →](https://noevfx.github.io/NoeVFX-downloader/instalar.html)
 
-## Três tarefas ao mesmo tempo
+## Três tarefas ao mesmo tempo · Pilha Studio Dark Glass · Baixar trecho
 
-Grave **até três lives simultâneas** ou combine lives e vídeos comuns. O limite é de **três tarefas ativas no total**: por exemplo, duas lives e um vídeo baixando. Os próximos itens aguardam na fila e começam quando uma vaga é liberada. Uma live ocupa sua vaga até terminar ou você escolher **Parar e salvar**.
+Grave **até três lives simultâneas** ou combine lives e vídeos comuns. O limite é de **três tarefas ativas no total**: por exemplo, duas lives e um vídeo baixando. Os próximos itens aguardam na fila e começam quando uma vaga é liberada.
 
-No feed do YouTube, passe o mouse na miniatura e use o botão do Downloader. Quando o card já fornece o endereço da transmissão, é possível iniciar a gravação sem abrir a página do vídeo ou reproduzi-lo. Em outros sites, e quando a fonte ainda não foi identificada, pode ser necessário dar play por alguns segundos. A gravação depende do acesso à transmissão e da disponibilidade da fonte.
+**Baixar trecho (Início – Fim):** quer apenas um recorte de um vídeo longo? Abra **✂ Baixar trecho** no menu sobre o vídeo (que já preenche o minuto atual do player + atalhos `+30s`, `+1m`, `+5m`), no popup da extensão ou no painel do Premiere/After Effects. O app baixa só esse intervalo com vídeo e áudio sincronizados.
 
-A pílula azul acompanha o download. Clique na seta para abrir os cards acima dela; clique novamente para recolher. Cada card mostra título, etapa e progresso. **Parar e salvar** encerra a captura da live e prepara o arquivo. O **X** cancela o vídeo ou item em espera. A confirmação fica no próprio card, que sai com animação enquanto a pilha se reorganiza.
+**Pilha Studio Dark Glass + Salvar trecho / Cancelar:** os downloads aparecem em cards de vidro escuro com cantos arredondados e cores por estado — azul baixando, âmbar convertendo H.264, verde concluído (com botão rápido **Abrir**) e vermelho em erro/DRM. Clique no contador azul para abrir a lista rolável. Em qualquer vídeo, stream ou live ativo, clicar no **✕** mostra a escolha inline **Salvar trecho** (fecha o trecho já baixado em `.mp4` válido) ou **Cancelar** (descarta o download).
 
 ### Três lives simultâneas
 
-![Três lives em gravação, com Parar e salvar por card](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/tres-lives-3.2.3.png)
+![Três lives em gravação no visual Studio Dark Glass](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/tres-lives-3.2.11.png)
 
-### Cinco itens: três baixando e dois aguardando
+### Cinco itens: três ativos, recorte de trecho, H.264 e Salvar trecho / Cancelar
 
-![Fila com três vídeos baixando e dois aguardando](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-cinco-3.2.3.png)
+![Fila rolável com três downloads ativos, conversão H.264 e Salvar trecho / Cancelar](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-cinco-3.2.11.png)
 
-### Duas lives, um vídeo e mais um na fila
+### Estados na pilha: Ao Vivo, baixando, concluído com Abrir e aviso imediato de DRM
 
-![Fila mista com duas lives, um vídeo baixando e um aguardando](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-mista-3.2.3.png)
+![Pilha mista com Ao Vivo, vídeo baixando, concluído com botão Abrir e aviso de DRM](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-mista-3.2.11.png)
 
-*Capturas da interface 3.2.3 com dados de exemplo. A fila continua no aplicativo local; feche uma gravação com Parar e salvar antes de desligar o computador.*
+*Capturas da interface 3.2.11 com dados de exemplo. A fila continua no aplicativo local; feche uma gravação com **Salvar trecho** antes de desligar o computador.*
 
 ## 2. Vi uma referência no navegador
 
-![Player web com botão, dropdown de qualidade e destinos Adobe](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/video-envio-3.2.3.png)
+![Player web com botão, dropdown de qualidade, Baixar trecho e destinos Adobe](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/video-envio-3.2.11.png)
 
 1. Passe o mouse sobre o vídeo e abra o **botão azul** do Downloader. Ele pertence à extensão, não ao site.
 2. Escolha **Nativa**, **1080p** ou **720p** no dropdown.
@@ -53,13 +53,13 @@ O envio Adobe usa a qualidade escolhida nesse menu. O projeto precisa estar salv
 
 **No feed do TikTok:** deixe o vídeo desejado tocar e use o botão azul sobre ele. Não precisa abrir nem copiar um link individual: a extensão identifica o vídeo no próprio player.
 
-**No feed do LinkedIn (3.2.3):** dê play no vídeo e use o botão azul sobre esse player. A extensão lê a fonte do próprio vídeo, inclusive quando o endereço está oculto atrás de um player `blob:` ou de uma lista de segmentos; você não precisa copiar o link. Pela barra do navegador, se houver mais de um vídeo possível, escolha na lista ou use o botão sobre o vídeo desejado. Colar apenas `linkedin.com/feed/` não identifica qual vídeo baixar. Posts indisponíveis ou sem acesso pela sua sessão podem impedir o download.
+**No feed do LinkedIn, Reddit, Threads e Bluesky:** dê play no vídeo e use o botão azul sobre esse player. A extensão lê a fonte do próprio vídeo (inclusive Shadow DOM no Reddit, `blob:` no LinkedIn e posts individuais no Threads/Bluesky), sem precisar copiar o link. Colar apenas a URL do feed/home não identifica qual vídeo baixar.
 
 [Experimente o menu sobre o vídeo →](https://noevfx.github.io/NoeVFX-downloader/navegador.html#player)
 
 ## 3. Prefiro o popup da extensão
 
-![Popup atual com qualidade, áudio, playlist e destinos Adobe](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/popup-editors-3.2.3.png)
+![Popup atual com qualidade, áudio, Baixar trecho, playlist e destinos Adobe](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/popup-editors-3.2.11.png)
 
 Abra o ícone na barra do navegador. Use o endereço atual ou cole outro. O dropdown define a qualidade do download rápido e do envio ao Adobe.
 
@@ -106,7 +106,7 @@ Use **Modo completo** para ver todos os detalhes. **Modo compacto** recolhe de n
 
 ![Painel Adobe no modo compacto](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/painel-adobe-compacto-3.2.1.png)
 
-![Painel Adobe atual com seleção e importação](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/painel-adobe-3.2.3.png)
+![Painel Adobe atual com recorte de trecho, seleção e importação](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/painel-adobe-3.2.11.png)
 
 1. Abra **Janela → Extensões → Noe VFX Downloader for Editors**; o caminho pode variar conforme a versão do editor.
 2. Confira o projeto reconhecido no topo e cole os links ou a playlist.
@@ -145,9 +145,9 @@ Após confirmar, você pode fechar a aba: **a fila continua no app local**. Reab
 
 **Cancelar lista** cancela os itens ativos e os que ainda esperam. Arquivos já concluídos ficam no disco. O app precisa continuar rodando: reiniciar o serviço ou desligar o computador interrompe a fila, sem restauração automática.
 
-Para migrar para o novo padrão da 3.2.0:
+Para instalar ou migrar para a versão atual (3.2.11):
 
-1. Baixe `NoeVFX-Downloader-3.2.0.zip` ou `NoeVFX-Downloader-for-Editors-3.2.0.zip`.
+1. Baixe `NoeVFX-Downloader-3.2.11.zip` ou `NoeVFX-Downloader-for-Editors-3.2.11.zip`.
 2. Extraia o ZIP e rode o instalador **por cima**, inclusive se você usa 3.1.0 ou 3.1.1. **Não precisa desinstalar.** Sua configuração e os vídeos baixados são preservados.
 3. Recarregue a extensão da pasta instalada, reinicie os editores e dê F5 nas páginas abertas. Não use a cópia da extensão extraída do ZIP.
 

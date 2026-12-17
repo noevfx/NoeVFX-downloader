@@ -7,8 +7,15 @@ function nvfApp() {
     return BridgeTalk.appName === "aftereffects" ? "aftereffects" : "premiere";
 }
 
+function nvfCleanPath(p) {
+    var s = String(p || "");
+    if (s.indexOf("\\\\?\\UNC\\") === 0) return "\\\\" + s.substring(8);
+    if (s.indexOf("\\\\?\\") === 0) return s.substring(4);
+    return s;
+}
+
 function nvfNorm(p) {
-    return String(p || "").replace(/\\/g, "/").toLowerCase();
+    return nvfCleanPath(p).replace(/\\/g, "/").toLowerCase();
 }
 
 // projeto ATIVO: "ok|caminho", "unsaved|" (projeto novo, sem pasta) ou "none|" (sem projeto)
@@ -17,10 +24,12 @@ function nvfProject() {
         if (nvfApp() === "aftereffects") {
             if (!app.project) return "none|";
             if (!app.project.file) return "unsaved|";          // o AE sempre tem um projeto; sem arquivo = ainda não salvo
-            return "ok|" + app.project.file.fsName;
+            return "ok|" + nvfCleanPath(app.project.file.fsName);
         }
-        if (!app.project || !app.project.path) return "none|";
-        return "ok|" + app.project.path;
+        if (!app.project) return "none|";
+        var pp = nvfCleanPath(app.project.path);
+        if (!pp) return app.project.name ? "unsaved|" : "none|";
+        return "ok|" + pp;
     } catch (e) {
         return "err|" + e;
     }
@@ -51,13 +60,16 @@ function nvfImport(pathsStr, projPath) {
                 if (it instanceof FolderItem && it.name === NVF_BIN && it.parentFolder === proj.rootFolder) { folder = it; break; }
             }
             app.beginUndoGroup("Noe VFX: importar vídeos");
-            if (!folder) folder = proj.items.addFolder(NVF_BIN);
-            var n = 0;
-            for (var k = 0; k < good.length; k++) {
-                var item = proj.importFile(new ImportOptions(new File(good[k])));
-                if (item) { item.parentFolder = folder; n++; }
+            try {
+                if (!folder) folder = proj.items.addFolder(NVF_BIN);
+                var n = 0;
+                for (var k = 0; k < good.length; k++) {
+                    var item = proj.importFile(new ImportOptions(new File(good[k])));
+                    if (item) { item.parentFolder = folder; n++; }
+                }
+            } finally {
+                app.endUndoGroup();
             }
-            app.endUndoGroup();
             return "ok|" + n;
         }
 
@@ -78,7 +90,8 @@ function nvfImport(pathsStr, projPath) {
             if (ch.type === ProjectItemType.BIN && ch.name === NVF_BIN) { bin = ch; break; }
         }
         if (!bin) bin = root.createBin(NVF_BIN);
-        target.importFiles(good, true, bin, false);
+        var ok = target.importFiles(good, true, bin, false);
+        if (ok === false) return "err|o Premiere não conseguiu importar o arquivo";
         return "ok|" + good.length;
     } catch (e) {
         return "err|" + e;

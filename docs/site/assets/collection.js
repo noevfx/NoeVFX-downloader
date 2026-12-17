@@ -49,7 +49,7 @@
       const u = new URL(value);
       if (/\.(m3u8|mpd|mp4|webm|mp3|m4a)$/i.test(u.pathname)) return "";
       if (
-        /(^|\.)youtube\.com$/.test(u.hostname) &&
+        /(^|\.)(youtube\.com|youtu\.be)$/.test(u.hostname) &&
         u.searchParams.has("list") &&
         (includeWatch || u.pathname === "/playlist")
       ) {
@@ -175,6 +175,15 @@
             '<button type="button" class="c-lado" data-compat-val="1"><span>H.264 (Editores)</span></button>' +
           '</div>' +
           '<input data-c="compat" type="checkbox" hidden />' +
+        '</div>' +
+
+        '<div class="c-chave c-clip-row" data-c="clipRow">' +
+          '<span class="c-cat"><span>✂ Trecho</span></span>' +
+          '<div class="c-clip-pair">' +
+            '<input data-c="clipStart" type="text" placeholder="Início (00:00)" autocomplete="off" />' +
+            '<span class="c-clip-sep">–</span>' +
+            '<input data-c="clipEnd" type="text" placeholder="Fim (01:30)" autocomplete="off" />' +
+          '</div>' +
         '</div>' +
 
         '<div data-c="audioHint" class="c-sub-row c-faint" hidden>' +
@@ -672,6 +681,8 @@
       summary();
       try {
         const useCompat = forced ? true : $("compat").checked;
+        const cs = ($("clipStart") && $("clipStart").value || "").trim();
+        const ce = ($("clipEnd") && $("clipEnd").value || "").trim();
         const r = await api("POST", "/batch", {
           items: selected.map((it) => ({
             url: it.url,
@@ -685,6 +696,8 @@
           target: /^(premiere|aftereffects)$/.test(target()) ? target() : "",
           outDir: target() === "custom" ? customDir : "",
           compat: useCompat,
+          clipStart: cs,
+          clipEnd: ce,
         });
         if (!r.ok) {
           throw new Error((r.data && r.data.error) || "Não consegui iniciar. Confira se o app local está atualizado.");
@@ -734,6 +747,8 @@
       entries = options.items.map((it) => Object.assign({ available: true, selected: true }, it));
       render();
     }
+    if (options.clipStart && $("clipStart")) $("clipStart").value = String(options.clipStart);
+    if (options.clipEnd && $("clipEnd")) $("clipEnd").value = String(options.clipEnd);
     if (options.url) add(options.url);
 
     api("GET", "/config").then((r) => {

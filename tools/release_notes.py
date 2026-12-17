@@ -11,7 +11,7 @@ def main():
     version = json.loads((ROOT / "browser/manifest.json").read_text(encoding="utf-8"))["version"]
     if os.environ.get("GITHUB_REF_TYPE") == "tag" and os.environ.get("GITHUB_REF_NAME") != "v" + version:
         raise SystemExit("A tag não corresponde à versão do manifest.")
-    title = "Noe VFX Downloader %s — Design A2R Link, controles deslizantes e captura universal" % version
+    title = "Noe VFX Downloader %s — Auditoria completa, compatibilidade universal e Adobe 2027" % version
     base = "https://github.com/noevfx/NoeVFX-downloader/releases/download/v%s/" % version
     rows, hashes = [], []
     for edition in ("basic", "editors"):
@@ -36,10 +36,13 @@ Selecione uma playlist inteira ou só alguns itens. Escolha vídeo ou áudio, co
 
 ### Novidades da %s
 
-- **Nova interface azul-escura (`.Labs`):** painel do Premiere/After Effects, popup, configurações, seletor de links/playlists e menu do player redesenhados na mesma família visual azul-escura das ferramentas da Noé VFX, com código limpo e barra de rolagem escura.
-- **Captura universal em páginas independentes:** detecção automática de vídeos carregados via `XHR`/`fetch` pelo tipo real da mídia, leitura em todos os `iframes`, atributos `data-*`, metadados `og:video`/JSON-LD e fallback direto HTTP/FFmpeg com cookies da sessão — sem precisar cadastrar site por site.
-- **Bandeja de downloads do navegador:** arquivos baixados pelo navegador entram automaticamente no histórico/bandeja nativa do Chrome/Edge para você arrastar direto sem abrir pastas (sem duplicar arquivos quando sua pasta padrão já fica em `Downloads`).
-- **Filtro inteligente de HLS mestre (3.2.3):** quando um player separa vídeo e áudio em listas `.m3u8`, a extensão prioriza a lista principal completa (vídeo + áudio).
+- **Nova pilha de downloads Studio Dark Glass + Salvar trecho / Cancelar:** cards de cantos arredondados em vidro escuro com estados semânticos (baixando, convertendo H.264, concluído com botão **Abrir** e erro/DRM em vermelho legível), *deck peek* com contador e rolagem segura em filas grandes, além da escolha inline **Salvar trecho** ou **Cancelar** ao clicar no `✕` em qualquer vídeo, stream ou live.
+- **Baixar trecho (Início – Fim):** recorte por intervalo de tempo direto no menu do vídeo (puxando o minuto atual do player), no popup e no painel do **Premiere / After Effects**, baixando só o trecho desejado com vídeo + áudio sincronizados.
+- **Detecção imediata de DRM:** para em segundos com aviso claro em sites com Widevine/FairPlay/PlayReady (Prime Video, Netflix, Disney+, etc.), sem baixar arquivo criptografado ilegível nem criar pasta vazia.
+- **Compatibilidade ampliada em plataformas e feeds:** corrigido falso bloqueio em `facebook.com/watch/?v=`, `x.com/i/status/`, `x.com/i/broadcasts/` e `youtube.com/live/<ID>`; detecção dedicada para **Reddit** (incluindo Shadow DOM + fallback), **Threads**, **Bluesky**, título real no **YouTube Shorts**, playlists `youtu.be/...?list=` e **Vimeo** `?h=<hash>`.
+- **Captura universal em sites independentes e iframes:** detecção por `Content-Type` em `other` (Web Workers / MSE), `audio/mpegurl`, `Content-Disposition` e filtro de segmentos CMAF; fallback direto FFmpeg/HTTP com `Origin` + `Referer` e suporte a HLS/DASH sem extensão; iframes embutidos preservam `Referer` e cookies da página pai e acordam a pílula de progresso na aba principal.
+- **Compatibilidade com editores e Suite Adobe 2027 / Beta:** modo H.264 remuxa `.mkv`/`.webm` para `.mp4`, corrige dimensões ímpares sem falha, adiciona `h264_videotoolbox` no macOS, reconhece Premiere/AE Beta e caminhos `\\\\?\\`, protege o Undo no After Effects e amplia o timeout da auto-atualização no painel CEP.
+- **Estabilidade, bandeja e instaladores:** alarme MV3 garante entrega na bandeja de downloads após hibernação; staging no mesmo disco funciona em `Downloads` movida para outra unidade (ex.: `D:`); suporte a usuários Windows com acentos/Unicode nos scripts de inicialização e `CSXS.9`–`CSXS.28`.
 
 ### Instalar ou migrar
 

@@ -26,7 +26,8 @@ $Tmp    = Join-Path $env:TEMP ('noevfx_inst_' + [guid]::NewGuid().ToString('N').
 $GH     = 'https://github.com'
 $script:Warnings = 0
 
-function Note($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) } catch {} }
+function Note($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {} }
+function LogOut($out) { try { $txt = ($out | Out-String).Trim(); if ($txt) { Add-Content -LiteralPath $Log -Value $txt -Encoding UTF8 } } catch {} }
 function Ok($m)   { Write-Host ('   OK  ' + $m) -ForegroundColor Green }
 function Warn($m) { $script:Warnings++; Write-Host ('   !   ' + $m) -ForegroundColor Yellow; Note ('AVISO: ' + $m) }
 function Err($m)  { $script:Warnings++; Write-Host ('   X   ' + $m) -ForegroundColor Red; Note ('ERRO: ' + $m) }
@@ -85,11 +86,13 @@ function Runs([string]$Exe, [string[]]$ArgList) {
 # ----------------------------------------------------------- 1. copiar ------
 Step '[1/6] Copiando a extensao e o servidor'
 try {
-    New-Item -ItemType Directory -Force -Path (Join-Path $Target 'extension'), (Join-Path $Target 'server') | Out-Null
-    Copy-Item -Path (Join-Path $Base 'extension\*') -Destination (Join-Path $Target 'extension') -Recurse -Force -ErrorAction Stop
+    $ExtDest = Join-Path $Target 'extension'
+    if (Test-Path $ExtDest) { Remove-Item $ExtDest -Recurse -Force -ErrorAction SilentlyContinue }
+    New-Item -ItemType Directory -Force -Path $ExtDest, (Join-Path $Target 'server') | Out-Null
+    Copy-Item -Path (Join-Path $Base 'extension\*') -Destination $ExtDest -Recurse -Force -ErrorAction Stop
     Copy-Item -Path (Join-Path $Base 'server\*') -Destination (Join-Path $Target 'server') -Recurse -Force -ErrorAction Stop
     Ok ('Copiado para ' + $Target)
-    # edição "for Editors": painel do Premiere/After Effects (assinado: o Premiere/AE carregam sem mudar ajuste nenhum)
+    # edicao "for Editors": painel do Premiere/After Effects
     $PanelDir = Join-Path $env:APPDATA 'Adobe\CEP\extensions\com.noevfx.downloader'
     if (Test-Path (Join-Path $Base 'adobe\CSXS\manifest.xml')) {
         Say 'Instalando painel do Premiere e After Effects...'
@@ -99,7 +102,7 @@ try {
         # o Premiere/AE so carregam paineis de terceiros com o 'modo de paineis' ligado (e o que a propria Adobe indica;
         # vale so para os paineis CEP deste usuario, nao mexe em mais nada do Windows)
         Say 'Ativando paineis da Adobe...'
-        foreach ($v in 9..20) {
+        foreach ($v in 9..28) {
             $k = "HKCU:\Software\Adobe\CSXS.$v"
             if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }
             New-ItemProperty -Path $k -Name 'PlayerDebugMode' -Value '1' -PropertyType String -Force | Out-Null
@@ -148,7 +151,7 @@ function Ensure-ManagedPython {
     $p = (& $script:Uv python find 3.12 --managed-python 2>$null)
     if (-not (Test-Py "$p".Trim())) {
         Say 'Baixando um Python portatil (3.12, ~30 MB)...'
-        & $script:Uv python install 3.12 *>> $Log
+        LogOut (& $script:Uv python install 3.12 2>&1)
         $p = (& $script:Uv python find 3.12 --managed-python 2>$null)
     }
     if (Test-Py "$p".Trim()) { $script:Mpy = "$p".Trim(); return $true }
@@ -182,7 +185,7 @@ Note "python: $Py (pythonw: $Pyw)"
 Step '[3/6] yt-dlp (motor de download)'
 $YtExe = Join-Path $Bin 'yt-dlp.exe'
 if ((Test-Path $YtExe) -and (Runs $YtExe @('--version'))) {
-    try { & $YtExe -U *>> $Log } catch {}                       # ja instalado: so atualiza
+    try { LogOut (& $YtExe -U 2>&1) } catch {}                   # ja instalado: so atualiza
     Ok ('yt-dlp ' + (& $YtExe --version 2>$null))
 } else {
     $okYt = $false
@@ -234,7 +237,7 @@ if (-not $ffOk) {
 if (-not $ffOk) {
     # plano B: FFmpeg empacotado no PyPI (imageio-ffmpeg)
     if ((Ensure-ManagedPython) -and (Ensure-Uv)) {
-        & $script:Uv pip install --python $script:Mpy --target (Join-Path $Target 'pylib') --quiet imageio-ffmpeg *>> $Log
+        LogOut (& $script:Uv pip install --python $script:Mpy --target (Join-Path $Target 'pylib') --quiet imageio-ffmpeg 2>&1)
         $src = Get-ChildItem -Path (Join-Path $Target 'pylib\imageio_ffmpeg\binaries') -Filter 'ffmpeg-*' -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($src) { Copy-Item $src.FullName (Join-Path $Bin 'ffmpeg.exe') -Force; $FfBin = Join-Path $Bin 'ffmpeg.exe'; if (Runs $FfBin @('-version')) { $ffOk = $true } }
     }
@@ -284,10 +287,10 @@ function Stop-OldServers {
     }
 }
 
-$lines = @('@echo off', ('cd /d "' + (Join-Path $Target 'server') + '"'))
+$lines = @('@echo off', 'chcp 65001 >nul', 'set PYTHONUTF8=1', ('cd /d "' + (Join-Path $Target 'server') + '"'))
 if ($Port -ne '8765') { $lines += ('set NOEVFX_PORT=' + $Port) }
 $lines += ('"' + $Pyw + '" "' + $ServerPy + '" >> "' + (Join-Path $Target 'server.log') + '" 2>&1')
-Set-Content -LiteralPath $Launcher -Value $lines -Encoding ASCII
+[IO.File]::WriteAllLines($Launcher, [string[]]$lines, (New-Object System.Text.UTF8Encoding($false)))
 
 $Vbs = ''
 if ($env:NOEVFX_NO_STARTUP -ne '1') {
@@ -295,7 +298,7 @@ if ($env:NOEVFX_NO_STARTUP -ne '1') {
     New-Item -ItemType Directory -Force -Path $Startup | Out-Null
     $Vbs = Join-Path $Startup 'NoeVFXDownloader.vbs'
     $vbsLines = @('Set sh = CreateObject("WScript.Shell")', ('sh.Run Chr(34) & "' + $Launcher + '" & Chr(34), 0, False'), 'Set sh = Nothing')
-    Set-Content -LiteralPath $Vbs -Value $vbsLines -Encoding ASCII
+    Set-Content -LiteralPath $Vbs -Value $vbsLines -Encoding Unicode
 }
 
 function Start-Server {

@@ -7,15 +7,15 @@
 
 **Para navegadores Chromium:** Chrome, Edge, Brave, Opera e Vivaldi. Painéis Adobe na edição **for Editors**, para Windows e macOS. O Noe VFX Downloader também funciona no Linux.
 
-> **Versão:** 3.2.10. Baixe os pacotes oficiais em [Releases](https://github.com/noevfx/NoeVFX-downloader/releases). O repositório agora se chama `noevfx-downloader`; os pacotes agora se chamam NoeVFX-Downloader e NoeVFX-Downloader-for-Editors. Para migrar de qualquer versão anterior à 3.2.1, rode o instalador novo por cima uma vez.
+> **Versão:** 3.2.11. Baixe os pacotes oficiais em [Releases](https://github.com/noevfx/NoeVFX-downloader/releases). O repositório agora se chama `noevfx-downloader`; os pacotes agora se chamam NoeVFX-Downloader e NoeVFX-Downloader-for-Editors. Para migrar de qualquer versão anterior à 3.2.1, rode o instalador novo por cima uma vez.
 
 ## Você encontra. O projeto recebe.
 
 <table>
 <tr><th>No navegador</th><th>No Premiere e no After Effects</th></tr>
 <tr>
-<td width="50%"><a href="https://noevfx.github.io/NoeVFX-downloader/navegador.html"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/popup-editors-3.2.3.png" alt="Popup atual: Enviar para o projeto, botões Premiere e After Effects e Links e playlists…"></a></td>
-<td width="50%"><a href="https://noevfx.github.io/NoeVFX-downloader/manual.html"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/painel-adobe-3.2.3.png" alt="Painel Adobe atual com uma lista de links, qualidade, Baixar e importar e resultado de cada vídeo"></a></td>
+<td width="50%"><a href="https://noevfx.github.io/NoeVFX-downloader/navegador.html"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/popup-editors-3.2.11.png" alt="Popup atual: Enviar para o projeto, botões Premiere e After Effects, Baixar trecho e Links e playlists…"></a></td>
+<td width="50%"><a href="https://noevfx.github.io/NoeVFX-downloader/manual.html"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/painel-adobe-3.2.11.png" alt="Painel Adobe atual com lista de links, recorte de trecho, qualidade, Baixar e importar e resultado de cada vídeo"></a></td>
 </tr>
 <tr><td>Achou uma referência? Use <b>Enviar para o projeto</b>.</td><td>Recebeu uma lista? Cole os links e use <b>Baixar e importar</b>.</td></tr>
 </table>
@@ -35,7 +35,7 @@ O editor precisa estar aberto, com o projeto salvo e o componente Adobe instalad
 <details>
 <summary><b>Veja o botão sobre o player e o menu de envio</b></summary>
 
-<p align="center"><a href="https://noevfx.github.io/NoeVFX-downloader/manual.html#pelo-navegador"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/video-envio-3.2.3.png" width="420" alt="Página web com player, botão do Downloader e menu com os destinos Premiere e After Effects"></a></p>
+<p align="center"><a href="https://noevfx.github.io/NoeVFX-downloader/manual.html#pelo-navegador"><img src="https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/video-envio-3.2.11.png" width="420" alt="Página web com player, botão do Downloader, Baixar trecho e destinos Premiere e After Effects"></a></p>
 
 </details>
 
@@ -53,7 +53,7 @@ Abra **Noe VFX Downloader for Editors** no Premiere ou After Effects. Cole os li
 <details>
 <summary><b>Veja os menus de qualidade e destino</b></summary>
 
-![Links e playlists… com qualidade e destino do projeto](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/varios-links-3.2.3.png)
+![Links e playlists… com qualidade, recorte de trecho e destino do projeto](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/varios-links-3.2.11.png)
 
 </details>
 
@@ -72,27 +72,27 @@ Também há M4A, WAV, FLAC e Opus para salvar em pasta. Para importar no Premier
 
 [Veja playlists, áudio e seleção passo a passo →](https://noevfx.github.io/NoeVFX-downloader/navegador.html#playlists)
 
-## Três tarefas ao mesmo tempo
+## Três tarefas ao mesmo tempo · Pilha Studio Dark Glass · Baixar trecho
 
-Grave **até três lives simultâneas** ou combine lives e vídeos comuns. O limite é de **três tarefas ativas no total**: por exemplo, duas lives e um vídeo baixando. Os próximos itens aguardam na fila e começam quando uma vaga é liberada. Uma live ocupa sua vaga até terminar ou você escolher **Parar e salvar**.
+Grave **até três lives simultâneas** ou combine lives e vídeos comuns. O limite é de **três tarefas ativas no total**: por exemplo, duas lives e um vídeo baixando. Os próximos itens aguardam na fila e começam quando uma vaga é liberada.
 
-No feed do YouTube, passe o mouse na miniatura e use o botão do Downloader. Quando o card já fornece o endereço da transmissão, é possível iniciar a gravação sem abrir a página do vídeo ou reproduzi-lo. Em outros sites, e quando a fonte ainda não foi identificada, pode ser necessário dar play por alguns segundos. A gravação depende do acesso à transmissão e da disponibilidade da fonte.
+**Baixar trecho (Início – Fim):** quer só 45 segundos de um vídeo de 2 horas? Abra **✂ Baixar trecho** no menu sobre o vídeo (que já preenche automaticamente o minuto atual do player e traz atalhos `+30s`, `+1m`, `+5m`), no popup da extensão ou no painel do Premiere/After Effects. O recorte baixa só o intervalo pedido com vídeo e áudio sincronizados.
 
-A pílula azul acompanha o download. Clique na seta para abrir os cards acima dela; clique novamente para recolher. Cada card mostra título, etapa e progresso. **Parar e salvar** encerra a captura da live e prepara o arquivo. O **X** cancela o vídeo ou item em espera. A confirmação fica no próprio card, que sai com animação enquanto a pilha se reorganiza.
+**Pilha Studio Dark Glass + Salvar trecho / Cancelar:** os downloads aparecem em cards de vidro escuro com cantos arredondados e cor por estado — azul baixando, âmbar convertendo H.264, verde concluído (com botão rápido **Abrir**) e vermelho em erro/DRM. Clique no contador azul para expandir a lista rolável. Em qualquer download ativo (vídeo grande, stream ou live), clicar no **✕** abre a escolha rápida **Salvar trecho** (fecha o que já foi baixado em um `.mp4` válido) ou **Cancelar** (descarta tudo).
 
 ### Três lives simultâneas
 
-![Três lives em gravação, com Parar e salvar por card](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/tres-lives-3.2.3.png)
+![Três lives em gravação no visual Studio Dark Glass](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/tres-lives-3.2.11.png)
 
-### Cinco itens: três baixando e dois aguardando
+### Cinco itens: três ativos, recorte de trecho, H.264 e Salvar trecho / Cancelar
 
-![Fila com três vídeos baixando e dois aguardando](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-cinco-3.2.3.png)
+![Fila rolável com três downloads ativos, conversão H.264 e opção Salvar trecho / Cancelar](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-cinco-3.2.11.png)
 
-### Duas lives, um vídeo e mais um na fila
+### Estados na pilha: Ao Vivo, baixando, concluído com Abrir e aviso imediato de DRM
 
-![Fila mista com duas lives, um vídeo baixando e um aguardando](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-mista-3.2.3.png)
+![Pilha mista com Ao Vivo, vídeo baixando, concluído com botão Abrir e aviso de DRM](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/site/assets/fila-mista-3.2.11.png)
 
-*Capturas da interface 3.2.3 com dados de exemplo. A fila continua no aplicativo local; feche uma gravação com Parar e salvar antes de desligar o computador.*
+*Capturas da interface 3.2.11 com dados de exemplo. A fila continua no aplicativo local; feche uma gravação com **Salvar trecho** antes de desligar o computador.*
 
 ## Escolha sua edição
 

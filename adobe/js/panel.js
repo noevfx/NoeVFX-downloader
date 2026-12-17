@@ -77,7 +77,7 @@
       bUpd.classList.add("oculto");
       toggleUpdPop(true);
     }
-    const r = await NVF.api("GET", "/update/check");
+    const r = await NVF.api("GET", "/update/check" + (manual ? "?force=1" : ""));
     if (!r.ok || !r.data) {
       if (manual) {
         updRot.textContent = "Atualização";
@@ -132,10 +132,16 @@
       const r = await NVF.api("POST", "/update/apply", {});
       updBusy = false;
       if (r.ok && r.data && r.data.ok) {
-        updTxt.textContent = "Atualizado para v" + (r.data.version || updInfo.latest) + "!";
-        updMini.textContent = "Recarregando painel em instantes…";
+        const nextVer = r.data.version || updInfo.latest;
+        updTxt.textContent = "Atualizado para v" + nextVer + "!";
+        updMini.textContent = "Reiniciando o servidor local…";
         bUpd.classList.add("oculto");
-        setTimeout(() => { location.reload(); }, 2500);
+        for (let i = 0; i < 30; i++) {
+          await new Promise((res) => setTimeout(res, 1000));
+          const h = await NVF.api("GET", "/health");
+          if (h.ok && h.data && h.data.version === nextVer) break;
+        }
+        location.reload();
       } else {
         bUpd.disabled = false;
         bUpd.textContent = "Tentar de novo";
@@ -160,7 +166,7 @@
     saveBatch: (id) => localStorage.setItem("nvf_batch_" + NVF.APP, id),
   });
 
-  refreshProject();
+  NVF.tick().then(refreshProject);
   setTimeout(() => checkUpdates(false), 1800);
   setInterval(refreshProject, 5000);
   setInterval(() => NVF.tick(refreshProject), 3000);

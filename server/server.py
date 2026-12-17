@@ -47,7 +47,7 @@ from urllib.request import Request as UrlRequest
 from urllib.request import urlopen as url_open
 from urllib.request import build_opener, HTTPRedirectHandler
 
-VERSION = "3.2.10"
+VERSION = "3.2.11"
 API_VERSION = 2                      # sobe quando o protocolo extensão <-> servidor muda
 AUDIO_FORMATS = {"mp3", "m4a", "wav", "flac", "opus"}
 ADOBE_AUDIO_FORMATS = {"mp3", "m4a", "wav"}
@@ -364,6 +364,7 @@ def find_exe(name: str) -> str:
 
         if not found and IS_WIN:
             roots = [
+                Path.home() / ".deno" / "bin",
                 Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages",
                 Path(os.environ.get("ProgramData", "C:/ProgramData")) / "chocolatey" / "bin",
             ]
@@ -400,7 +401,7 @@ def child_env() -> dict:
     """PATH dos subprocessos: inclui a pasta bin e onde estão deno/ffmpeg/ffprobe (o yt-dlp usa o Deno no YouTube)."""
     env = dict(os.environ)
     extra = [str(BIN)]
-    for tool in ("deno", "ffmpeg", "ffprobe"):
+    for tool in ("deno", "node", "ffmpeg", "ffprobe"):
         p = find_exe(tool)
         if p:
             d = str(Path(p).parent)
@@ -560,6 +561,9 @@ def sweep_temp():
 JOBS = {}
 PROCS = {}
 CANCELED = set()
+SAVE_PARTIAL = set()          # usuário pediu "Salvar trecho": tenta resgatar MP4 válido
+FORCE_DISCARD = set()         # usuário pediu "Cancelar": descarta mesmo em live/TS
+GRACEFUL_PROCS = set()        # jobs com FFmpeg direto que aceitam 'q\n' no stdin
 JOBS_LOCK = threading.Lock()
 MAX_CONCURRENT = 3
 EXECUTOR = ThreadPoolExecutor(max_workers=MAX_CONCURRENT)
@@ -591,7 +595,7 @@ COMPAT_SORT = "res,vcodec:h264,acodec:aac"
 
 
 COMPAT_LOCK = threading.Lock()
-VIDEO_BAD_CODECS = {"av1", "vp9", "vp8"}               # não abrem no Premiere (nem em muitos editores)
+VIDEO_BAD_CODECS = {"av1", "vp9", "vp8", "theora"}     # não abrem no Premiere (nem em muitos editores)
 AUDIO_OK_CODECS = {"aac", "mp3", "alac", "pcm_s16le", "pcm_s24le", "ac3", "eac3"}
 
 
@@ -603,17 +607,21 @@ def compat_plan(vcodec: str, acodec: str):
 
 
 def _probe_codecs(path: Path):
-    """(vcodec, acodec, duração_s) pelo ffprobe, ou None se não der."""
+    """(vcodec, acodec, duração_s, width, height) pelo ffprobe, ou None se não der."""
     pr = ffmpeg_state().get("probe_path")
     if not pr:
         return None
     try:
-        out = subprocess.run([pr, "-v", "error", "-show_entries", "stream=codec_type,codec_name:format=duration", "-of", "json", str(path)],
-                             capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL).stdout
+        out = subprocess.run([pr, "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height:format=duration", "-of", "json", str(path)],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=60, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL).stdout
         d = json.loads(out or "{}")
-        v = next((s["codec_name"] for s in d.get("streams", []) if s.get("codec_type") == "video"), "")
+        vs = next((s for s in d.get("streams", []) if s.get("codec_type") == "video"), None)
+        v = (vs or {}).get("codec_name") or ""
+        w = int((vs or {}).get("width") or 0)
+        h = int((vs or {}).get("height") or 0)
         a = next((s["codec_name"] for s in d.get("streams", []) if s.get("codec_type") == "audio"), "")
-        return v, a, float((d.get("format") or {}).get("duration") or 0)
+        return v, a, float((d.get("format") or {}).get("duration") or 0), w, h
     except Exception:
         return None
 
@@ -747,7 +755,12 @@ def h264_encoder(ffmpeg: str):
     """Testa a GPU indicada como alto desempenho; se não puder selecioná-la, usa a CPU."""
     if _ENC["v"] is None:
         _ENC["v"] = CPU_ENCODER
-        candidates = gpu_candidates(windows_gpu_adapters()) if IS_WIN else GPU_ENCODERS
+        if IS_WIN:
+            candidates = gpu_candidates(windows_gpu_adapters())
+        elif IS_MAC:
+            candidates = [("h264_videotoolbox", ["-q:v", "65"], "Apple VideoToolbox")] + list(GPU_ENCODERS)
+        else:
+            candidates = GPU_ENCODERS
         for enc in candidates:
             try:
                 r = subprocess.run([ffmpeg, "-hide_banner", "-v", "error"] + encoder_device_args(enc) +
@@ -786,14 +799,24 @@ def _faster_encoder(ffmpeg: str, src: Path, duration: float, gpu):
     return win
 
 
-def _compat_one(job_id: str, p: Path, n: int, total: int, st: dict) -> Path:
+def _compat_one(job_id: str, p: Path, n: int, total: int, st: dict, allow_save: bool = False) -> Path:
     """Converte UM arquivo (chamado com COMPAT_LOCK). Devolve o arquivo final (o original, se não precisar ou não der)."""
+    def _aborted() -> bool:
+        if not _is_canceled(job_id):
+            return False
+        if not allow_save:
+            return True
+        with JOBS_LOCK:
+            return job_id in FORCE_DISCARD
+
     info = _probe_codecs(p)
     if not info:
         return p
     cv, ca = compat_plan(info[0], info[1])
-    if not (cv or ca):
+    need_remux = p.suffix.lower() not in (".mp4", ".mov", ".m4v")
+    if not (cv or ca or need_remux):
         return p
+    odd_dim = bool(cv and len(info) >= 5 and ((info[3] > 0 and info[3] % 2 != 0) or (info[4] > 0 and info[4] % 2 != 0)))
     tmp = p.with_name(p.stem + ".compat.mp4")
     encoders = [h264_encoder(st["path"])] if cv else [None]
     if cv and encoders[0] is not CPU_ENCODER:
@@ -803,21 +826,27 @@ def _compat_one(job_id: str, p: Path, n: int, total: int, st: dict) -> Path:
             encoders.append(CPU_ENCODER)                   # se a placa falhar no meio, refaz pelo processador
     for enc in encoders:
         cmd = [st["path"], "-y", "-v", "error"] + encoder_device_args(enc) + ["-nostats", "-progress", "pipe:1", "-i", str(p), "-map", "0:v:0", "-map", "0:a:0?"]
-        cmd += (["-c:v", enc[0]] + enc[1] + ["-pix_fmt", "yuv420p"]) if enc else ["-c:v", "copy"]
+        if enc:
+            if odd_dim:
+                cmd += ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"]
+            cmd += ["-c:v", enc[0]] + enc[1] + ["-pix_fmt", "yuv420p"]
+        else:
+            cmd += ["-c:v", "copy"]
         cmd += ["-c:a", "aac", "-b:a", "192k"] if ca else ["-c:a", "copy"]
         cmd += ["-movflags", "+faststart", str(tmp)]
-        label = ("convertendo para H.264 (%s)" % enc[2]) if enc else "convertendo o áudio para AAC"
+        label = ("convertendo para H.264 (%s)" % enc[2]) if enc else ("convertendo o áudio para AAC" if ca else "empacotando em MP4 compatível")
         if total > 1:
             label += " %d de %d" % (n, total)
         job_update(job_id, progress=label + "...")
         try:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True,
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                    text=True, encoding="utf-8", errors="replace",
                                     creationflags=NO_WINDOW, start_new_session=not IS_WIN)
             with JOBS_LOCK:
                 PROCS[job_id] = proc
             try:
                 for line in proc.stdout:
-                    if _is_canceled(job_id):
+                    if _aborted():
                         kill_proc(proc)
                         break
                     m = re.match(r"out_time_(?:us|ms)=(\d+)", line)
@@ -826,13 +855,19 @@ def _compat_one(job_id: str, p: Path, n: int, total: int, st: dict) -> Path:
                         job_update(job_id, progress="%s %d%%" % (label, pct))
                 proc.wait(timeout=60)
             finally:
+                try:
+                    if proc.stdout:
+                        proc.stdout.close()
+                except Exception:
+                    pass
                 with JOBS_LOCK:
                     PROCS.pop(job_id, None)
-            if proc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0 and not _is_canceled(job_id):
+            if proc.returncode == 0 and tmp.exists() and tmp.stat().st_size > 0 and not _aborted():
                 final = p.with_suffix(".mp4")
                 if final != p:
-                    p.unlink()                              # o AV1/WebM que o próprio download criou: vira o MP4 compatível
+                    p.unlink()                              # o AV1/WebM/MKV que o próprio download criou: vira o MP4 compatível
                 os.replace(str(tmp), str(final))
+                job_update(job_id, file=str(final))
                 return final
         except Exception:
             pass
@@ -842,7 +877,7 @@ def _compat_one(job_id: str, p: Path, n: int, total: int, st: dict) -> Path:
                 break
             except OSError:
                 time.sleep(0.4)
-        if _is_canceled(job_id):
+        if _aborted():
             break
     return p                                                # não deu para converter: fica o original (melhor que perder o vídeo)
 
@@ -854,8 +889,8 @@ def _compat_one(job_id: str, p: Path, n: int, total: int, st: dict) -> Path:
 # Sem certeza = não baixa (nada de cair na pasta padrão em silêncio).
 # --------------------------------------------------------------------------- #
 ADOBE_APPS = {
-    "premiere": {"ext": ".prproj", "exes": {"adobe premiere pro.exe"}, "name": "Premiere"},
-    "aftereffects": {"ext": ".aep", "exes": {"afterfx.exe"}, "name": "After Effects"},
+    "premiere": {"ext": ".prproj", "exes": {"adobe premiere pro.exe", "adobe premiere pro (beta).exe"}, "name": "Premiere"},
+    "aftereffects": {"ext": ".aep", "exes": {"afterfx.exe", "afterfx (beta).exe"}, "name": "After Effects"},
 }
 PROJECT_FOLDER = "_Noe VFX Downloader"
 # pasta "do programa" dentro da pasta do trabalho: o projeto está organizado, então a pasta nova vai um nível acima
@@ -954,10 +989,11 @@ def _recent_project_paths(ext: str) -> list:
         return []
     if not lnks:
         return []
-    ps = "$s=New-Object -ComObject WScript.Shell; " + "; ".join(
+    ps = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=New-Object -ComObject WScript.Shell; " + "; ".join(
         "$s.CreateShortcut('%s').TargetPath" % str(p).replace("'", "''") for p in lnks)
     try:
-        txt = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, text=True,
+        txt = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
+                             text=True, encoding="utf-8", errors="replace",
                              timeout=20, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL).stdout
         return [l.strip() for l in txt.splitlines() if l.strip()]
     except Exception:
@@ -1022,9 +1058,18 @@ def panel_token() -> str:
     return t
 
 
+def _strip_win_extended(path: str) -> str:
+    s = str(path or "").strip()
+    if s.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + s[8:]
+    if s.startswith("\\\\?\\"):
+        return s[4:]
+    return s
+
+
 def adobe_hello(app: str, project: str, state: str, version: str = ""):
     if app in ADOBE_APPS:
-        ADOBE_HELLO[app] = {"project": str(project or "")[:1024], "state": str(state or "")[:20],
+        ADOBE_HELLO[app] = {"project": _strip_win_extended(project)[:1024], "state": str(state or "")[:20],
                             "version": str(version or "")[:40], "at": time.time()}
 
 
@@ -1181,7 +1226,15 @@ def normalize_target(url: str, referer: str):
     """vimeo.com/ID exige login no yt-dlp; o player (player.vimeo.com/video/ID) com o Referer do site não."""
     m = VIMEO_PAGE_RE.match(url or "")
     if m:
-        url = "https://player.vimeo.com/video/" + m.group(1) + ("?h=" + m.group(2) if m.group(2) else "")
+        h = m.group(2) or ""
+        if not h:
+            try:
+                h_q = (parse_qs(urlparse(url).query).get("h") or [""])[0]
+                if re.fullmatch(r"[0-9a-f]{6,}", h_q, re.I):
+                    h = h_q
+            except Exception:
+                pass
+        url = "https://player.vimeo.com/video/" + m.group(1) + ("?h=" + h if h else "")
         if not referer or "player.vimeo.com" in referer:
             referer = "https://vimeo.com/"
     elif re.match(r"^https?://player\.vimeo\.com/video/", url or "", re.I):
@@ -1192,7 +1245,7 @@ def normalize_target(url: str, referer: str):
 
 # post do Instagram OU tweet do X: podem ter VÁRIOS vídeos (e fotos no meio); baixa todos os vídeos e pula as fotos
 IG_POST_URL_RE = re.compile(
-    r"^https?://(?:(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:p|reel|reels|tv)/[\w-]+|(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status/\d+)", re.I)
+    r"^https?://(?:(?:www\.)?instagram\.com/(?:[\w.]+/)?(?:p|reel|reels|tv)/[\w-]+|(?:www\.|mobile\.)?(?:x|twitter)\.com/(?:\w+|i/web)/status/\d+)", re.I)
 VIDEO_EXTS = (".mp4", ".mkv", ".webm", ".mov", ".m4v", ".m4a", ".mp3", ".wav", ".flac", ".opus")
 
 
@@ -1262,16 +1315,8 @@ def _remux_to_mp4(ts_path: Path):
     return None
 
 
-def _rescue_partials(out_dir, since: float, ts_only: bool = False, markers=None, job_id: str = ""):
-    """Download parado pelo usuário: o .part já gravado vira arquivo final
-    (MPEG-TS é remuxado para .mp4 — o TS bruto parece "travado" nos players comuns).
-    ts_only=True (job não-live ou live marcada pela sonda): só resgata se o conteúdo for
-    MPEG-TS — um .part de MP4 fragmentado não é reproduzível.
-    markers = id/destinos do vídeo: só toca .part DESTE job. Sem marcadores, só os nomes
-    que este job anunciou (all_files) — varrer por data roubaria .part de outro job.
-    E nunca toca arquivo que case marcador de OUTRO job ativo (cancelar+rebaixar o mesmo
-    vídeo criava dois jobs com o mesmo [id] no nome).
-    Devolve os caminhos resgatados (o mais novo por último)."""
+def _cleanup_job_parts(out_dir, since: float, markers=None, job_id: str = ""):
+    """Apaga .part pertencentes a ESTE job quando o usuário escolheu cancelar sem salvar."""
     marks = [m for m in (markers or []) if m]
     with JOBS_LOCK:
         job = JOBS.get(job_id) or {}
@@ -1280,12 +1325,98 @@ def _rescue_partials(out_dir, since: float, ts_only: bool = False, markers=None,
         for jid, j in JOBS.items():
             if jid != job_id and j.get("status") in ACTIVE:
                 other_marks.update(_job_markers(j))
-    out = []
     try:
         for p in Path(out_dir).iterdir():
-            if p.suffix != ".part" or not p.is_file():
+            if not p.is_file() or not p.name.endswith(PART_SUFFIXES):
                 continue
-            name = p.name[:-5]                                     # tira só o ".part"
+            base = p.name[:-5] if p.name.endswith(".part") else p.name
+            if marks and not any(m in p.name for m in marks):
+                continue
+            if not marks and base not in own_files:
+                continue
+            if base not in own_files and any(m in p.name for m in other_marks):
+                continue
+            try:
+                if p.stat().st_mtime >= since:
+                    p.unlink(missing_ok=True)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def _remux_partial_to_mp4(srcs: list, dst: Path, is_hls: bool = False):
+    """Tenta fechar um ou mais arquivos parciais (.part/.mkv/.mp4) em um MP4/MKV reproduzível verificado via ffprobe."""
+    ff = exe_path("ffmpeg")
+    if not ff or not srcs:
+        return None
+    base_inputs = []
+    for s in srcs:
+        base_inputs += ["-err_detect", "ignore_err", "-i", str(s)]
+    # Tenta MP4 (faststart); em codecs incompatíveis com MP4 (ex.: VP9+Opus), cai para MKV
+    attempts = []
+    if is_hls and len(srcs) == 1:
+        attempts.append((dst.with_suffix(".mp4"), ["-c", "copy", "-bsf:a", "aac_adtstoasc", "-movflags", "+faststart"]))
+    extra_multi = ["-shortest"] if len(srcs) > 1 else []
+    attempts.append((dst.with_suffix(".mp4"), ["-c", "copy"] + extra_multi + ["-movflags", "+faststart"]))
+    attempts.append((dst.with_suffix(".mkv"), ["-c", "copy"] + extra_multi))
+    for out_p, cargs in attempts:
+        cand = out_p
+        n = 2
+        while cand.exists() and n < 20:
+            cand = out_p.with_name("%s (%d)%s" % (out_p.stem, n, out_p.suffix))
+            n += 1
+        cmd = [ff, "-hide_banner", "-loglevel", "error", "-y"] + base_inputs + cargs + [str(cand)]
+        try:
+            r = subprocess.run(cmd, capture_output=True, timeout=180, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
+        except Exception:
+            r = None
+        if r and r.returncode == 0 and cand.exists() and cand.stat().st_size >= 1024:
+            info = _probe_codecs(cand)
+            if info and (info[0] or info[1]) and (info[2] >= 0.3 or cand.stat().st_size >= 65536):
+                return cand
+        try:
+            cand.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return None
+
+
+def _rescue_partials(out_dir, since: float, ts_only: bool = False, markers=None, job_id: str = "",
+                     save_requested: bool = False):
+    """Download parado pelo usuário: o .part já gravado vira arquivo final
+    (MPEG-TS é remuxado para .mp4 — o TS bruto parece "travado" nos players comuns).
+    ts_only=True (job não-live ou live marcada pela sonda): só resgata se o conteúdo for
+    MPEG-TS — um .part de MP4 fragmentado não é reproduzível.
+    save_requested=True: usuário clicou 'Salvar trecho' em VOD/stream — tenta remuxar e
+    validar via ffprobe (.part ou faixas unmerged), descartando se o pedaço ainda for ilegível.
+    Devolve os caminhos resgatados (o mais novo por último)."""
+    marks = [m for m in (markers or []) if m]
+    with JOBS_LOCK:
+        job = JOBS.get(job_id) or {}
+        own_files = {Path(str(f)).name for f in (job.get("all_files") or [])}
+        recorded = str(job.get("file") or "")
+        other_marks = set()
+        for jid, j in JOBS.items():
+            if jid != job_id and j.get("status") in ACTIVE:
+                other_marks.update(_job_markers(j))
+    out = []
+    if save_requested and recorded:
+        rp = Path(recorded)
+        if rp.is_file() and not rp.name.endswith(PART_SUFFIXES) and rp.stat().st_size >= 1024:
+            info = _probe_codecs(rp)
+            if info and (info[0] or info[1]):
+                return [rp]
+    non_ts_cands = []
+    try:
+        for p in Path(out_dir).iterdir():
+            if not p.is_file():
+                continue
+            is_part = p.suffix == ".part"
+            is_unmerged = save_requested and bool(UNMERGED_RE.search(p.name))
+            if not (is_part or is_unmerged):
+                continue
+            name = p.name[:-5] if is_part else p.name              # tira só o ".part"
             if marks and not any(m in p.name for m in marks):
                 continue
             if not marks and name not in own_files:
@@ -1305,6 +1436,9 @@ def _rescue_partials(out_dir, since: float, ts_only: bool = False, markers=None,
                 head = b""
             if head[:1] == b"\x47":                                # MPEG-TS: primeiro byte é o sync 0x47
                 name = str(Path(name).with_suffix(".ts"))
+            elif save_requested:
+                non_ts_cands.append((p, name))
+                continue
             elif ts_only:
                 if marks or own_files:                             # .part deste job que não é TS: lixo, some da pasta
                     try:
@@ -1333,6 +1467,31 @@ def _rescue_partials(out_dir, since: float, ts_only: bool = False, markers=None,
                 out.append(_remux_to_mp4(dst) or dst)              # .ts → .mp4; sem ffmpeg, fica o .ts (válido)
             else:
                 out.append(dst)
+        if save_requested and not out and non_ts_cands:
+            # Tenta resgatar via FFmpeg (junta vídeo + áudio parciais se ambos já existirem)
+            for _try in range(4):
+                time.sleep(0.35)
+                break
+            vid_p, aud_p, base_name = None, None, ""
+            for p, nm in sorted(non_ts_cands, key=lambda x: x[0].stat().st_size, reverse=True):
+                clean_nm = re.sub(r"\.f[\w-]+(?=\.[A-Za-z0-9]{2,5}$)", "", nm)
+                if not base_name:
+                    base_name = clean_nm
+                info = _probe_codecs(p)
+                if info and info[0] and not vid_p:
+                    vid_p = p
+                elif info and info[1] and not info[0] and not aud_p:
+                    aud_p = p
+            srcs = [x for x in (vid_p, aud_p) if x] or [non_ts_cands[0][0]]
+            stem_out = safe_filename(str(Path(base_name or non_ts_cands[0][1]).with_suffix("")))
+            rescued_f = _remux_partial_to_mp4(srcs, Path(out_dir) / (stem_out + ".mp4"))
+            if rescued_f:
+                out.append(rescued_f)
+            for p, _nm in non_ts_cands:
+                try:
+                    p.unlink(missing_ok=True)
+                except OSError:
+                    pass
     except OSError:
         pass
     return out
@@ -1756,7 +1915,7 @@ FRIENDLY = (
     (r"HTTP Error 403|403: Forbidden", "O site negou o acesso (403). Entre na sua conta, atualize a página do vídeo e tente de novo."),
     (r"HTTP Error 404|404: Not Found", "O endereço do vídeo expirou (404). Atualize a página e tente de novo."),
     (r"Requested format is not available", "Esse formato não existe nesse vídeo. Tente 'Qualidade nativa'."),
-    (r"DRM protected|DRM-protected|has DRM", "Esse vídeo tem proteção DRM (criptografia do próprio site). Não dá para baixar: nenhum programa consegue."),
+    (r"\[DRM\]|DRM protect|DRM-protect|has DRM", "Esse vídeo tem proteção DRM (criptografia do próprio site). Não dá para baixar: nenhum programa consegue."),
     (r"No video could be found|no video in this tweet", "Esse tweet não tem vídeo (só foto ou texto)."),
     (r"NSFW tweet|requires authentication|Could not authenticate|[Ll]ogin required|log in to|Sign in to view|protected tweet", "Esse conteúdo exige login: entre na sua conta no navegador (com os cookies ligados nas Configurações) e tente de novo."),
     (r"\[facebook\].*(Cannot parse data|login|log in|private|not available)", "Não consegui ler esse vídeo do Facebook (privado, apagado ou exige login). Entre na sua conta no navegador (com os cookies ligados nas Configurações) e tente de novo."),
@@ -1851,7 +2010,8 @@ def _convert_audio_file(src_path: Path, fmt: str) -> Path:
         "opus": ["-vn", "-c:a", "libopus", "-b:a", "160k"],
     }.get(fmt, ["-vn", "-c:a", "aac", "-b:a", "256k"])
     r = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src_path)] + codec_args + [str(dst)],
-                       capture_output=True, text=True, timeout=900, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=900, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
     if r.returncode == 0 and dst.exists() and dst.stat().st_size > 0:
         try:
             src_path.unlink()
@@ -1865,11 +2025,142 @@ def _convert_audio_file(src_path: Path, fmt: str) -> Path:
     raise RuntimeError("Não consegui converter o áudio para %s." % fmt.upper())
 
 
+_MANIFEST_CTS = {
+    "application/vnd.apple.mpegurl", "application/x-mpegurl",
+    "audio/mpegurl", "audio/x-mpegurl", "application/dash+xml",
+}
+
+DRM_ERR_RE = re.compile(r"\[DRM\]|DRM protect|DRM-protect|has DRM", re.I)
+DRM_MANIFEST_RE = re.compile(
+    r"<ContentProtection\b|urn:mpeg:dash:mp4protection|cenc:(?:default_KID|pssh)\b"
+    r"|edef8ba9-79d6-4ace-a3c8-27dcd51d21ed|9a04f079-9840-4286-ab92-e65be0885f95"
+    r"|METHOD=SAMPLE-AES|com\.apple\.streamingkeydelivery|com\.microsoft\.playready",
+    re.I,
+)
+
+
+class DrmError(RuntimeError):
+    """Manifesto protegido por DRM (Widevine/PlayReady/FairPlay/CENC): nunca baixar lixo criptografado."""
+
+
+def _has_drm_error(tail) -> bool:
+    return any(DRM_ERR_RE.search(l or "") for l in (tail or ()))
+
+
+def _manifest_has_drm(text: str) -> bool:
+    return bool(text and DRM_MANIFEST_RE.search(text))
+
+
+def _ffmpeg_direct_stream(job_id: str, target_url: str, out_dir: Path, stem: str, sid: str,
+                          referer: str, ua_hdr: str, cookie_hdr: str, quality: str, audio_format: str, is_hls: bool,
+                          clip_start_sec=None, clip_end_sec=None, clip_tag: str = ""):
+    """Baixa manifesto HLS/DASH ou trecho de vídeo direto pelo FFmpeg em Matroska temporário,
+    permitindo parar e salvar com integridade (via 'q' no stdin + remux para MP4 faststart)."""
+    ff = exe_path("ffmpeg")
+    if not ff:
+        return None
+    suffix_tag = (" [%s]" % clip_tag) if clip_tag else ""
+    dst = out_dir / ("%s [%s]%s.mp4" % (stem, sid, suffix_tag))
+    n = 2
+    while dst.exists() and n < 20:
+        dst = out_dir / ("%s [%s]%s (%d).mp4" % (stem, sid, suffix_tag, n))
+        n += 1
+    part_mkv = dst.with_name(dst.stem + ".mkv.part")
+    hdr_lines = []
+    if referer and referer.startswith("http"):
+        hdr_lines.append("Referer: %s" % referer)
+        try:
+            pr = urlparse(referer)
+            if pr.scheme and pr.netloc:
+                hdr_lines.append("Origin: %s://%s" % (pr.scheme, pr.netloc))
+        except Exception:
+            pass
+    if cookie_hdr:
+        hdr_lines.append("Cookie: %s" % cookie_hdr)
+
+    cmd = [ff, "-hide_banner", "-loglevel", "error", "-y", "-nostats", "-progress", "pipe:1",
+           "-protocol_whitelist", "http,https,tcp,tls,crypto,data",
+           "-user_agent", ua_hdr]
+    if hdr_lines:
+        cmd += ["-headers", "\r\n".join(hdr_lines) + "\r\n"]
+    if clip_start_sec is not None and clip_start_sec > 0:
+        cmd += ["-ss", "%.3f" % clip_start_sec]
+    cmd += ["-i", target_url]
+    if clip_end_sec is not None:
+        if clip_start_sec is not None and clip_start_sec > 0:
+            dur = max(0.5, clip_end_sec - clip_start_sec)
+            cmd += ["-t", "%.3f" % dur]
+        else:
+            cmd += ["-to", "%.3f" % clip_end_sec]
+    cmd += ["-c", "copy", "-f", "matroska", str(part_mkv)]
+    job_update(job_id, progress="baixando trecho..." if clip_tag else "baixando stream direto...")
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            stdin=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+                            creationflags=NO_WINDOW, start_new_session=not IS_WIN, env=child_env())
+    with JOBS_LOCK:
+        PROCS[job_id] = proc
+        GRACEFUL_PROCS.add(job_id)
+    try:
+        last_upd = 0.0
+        for line in proc.stdout:
+            if _is_canceled(job_id):
+                with JOBS_LOCK:
+                    want_save = job_id in SAVE_PARTIAL
+                if not want_save:
+                    kill_proc(proc)
+                break
+            m = re.match(r"out_time_(?:us|ms)=(\d+)", line)
+            if m:
+                now_t = time.time()
+                if now_t - last_upd >= 1.0:
+                    last_upd = now_t
+                    sec = int(int(m.group(1)) / 1e6)
+                    job_update(job_id, status="downloading", progress="baixando stream (%ds)..." % sec)
+        proc.wait(timeout=3600)
+    except subprocess.TimeoutExpired:
+        kill_proc(proc)
+        part_mkv.unlink(missing_ok=True)
+        return None
+    finally:
+        for pipe in (proc.stdout, proc.stdin):
+            try:
+                if pipe:
+                    pipe.close()
+            except Exception:
+                pass
+        with JOBS_LOCK:
+            PROCS.pop(job_id, None)
+            GRACEFUL_PROCS.discard(job_id)
+
+    with JOBS_LOCK:
+        want_save = job_id in SAVE_PARTIAL
+        want_discard = job_id in FORCE_DISCARD
+    canceled_now = _is_canceled(job_id)
+    if (not canceled_now and proc.returncode == 0) or (canceled_now and want_save and not want_discard):
+        if part_mkv.exists() and part_mkv.stat().st_size >= 1024:
+            final_p = _remux_partial_to_mp4([part_mkv], dst, is_hls=is_hls)
+            try:
+                part_mkv.unlink(missing_ok=True)
+            except OSError:
+                pass
+            if final_p:
+                if quality == "audio":
+                    final_p = _convert_audio_file(final_p, audio_format or "m4a")
+                job_update(job_id, file=str(final_p))
+                return final_p
+    try:
+        part_mkv.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return None
+
+
 def direct_media_fallback(job_id: str, target_url: str, out_dir: Path, title: str,
-                          referer: str, ua: str, cookie_txt: str, quality: str, audio_format: str):
+                          referer: str, ua: str, cookie_txt: str, quality: str, audio_format: str,
+                          clip_start_sec=None, clip_end_sec=None, clip_tag: str = ""):
     """Plano de reserva universal para páginas simples/independentes quando o yt-dlp não reconhece o site:
     1) Se o endereço já é um manifesto HLS/DASH (.m3u8/.mpd), copia direto via FFmpeg com cabeçalhos/cookies da aba.
-    2) Se o endereço responde mídia real por HTTP (video/*, audio/* ou binário com extensão de vídeo), baixa em blocos."""
+    2) Se o endereço responde mídia real por HTTP (video/*, audio/*, manifesto HLS/DASH sem extensão ou binário), baixa."""
     target_url = clean_url(target_url)
     if not target_url or DRM_URL_RE.search(target_url) or RANGE_URL_RE.search(target_url):
         return None
@@ -1883,48 +2174,6 @@ def direct_media_fallback(job_id: str, target_url: str, out_dir: Path, title: st
     cookie_hdr = _cookie_header_for(target_url, cookie_txt)
     ua_hdr = ua or "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
-    # 1) Manifesto HLS/DASH direto via FFmpeg
-    if re.search(r"\.(m3u8|mpd)$", path_lower):
-        ff = exe_path("ffmpeg")
-        if not ff:
-            return None
-        dst = out_dir / ("%s [%s].mp4" % (stem, sid))
-        hdr_lines = []
-        if referer and referer.startswith("http"):
-            hdr_lines.append("Referer: %s" % referer)
-        if cookie_hdr:
-            hdr_lines.append("Cookie: %s" % cookie_hdr)
-        cmd = [ff, "-hide_banner", "-loglevel", "error", "-y",
-               "-protocol_whitelist", "http,https,tcp,tls,crypto,data",
-               "-user_agent", ua_hdr]
-        if hdr_lines:
-            cmd += ["-headers", "\r\n".join(hdr_lines) + "\r\n"]
-        cmd += ["-i", target_url, "-c", "copy", "-bsf:a", "aac_adtstoasc", str(dst)]
-        job_update(job_id, progress="baixando stream direto...")
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                stdin=subprocess.DEVNULL, creationflags=NO_WINDOW, env=child_env())
-        with JOBS_LOCK:
-            PROCS[job_id] = proc
-        try:
-            proc.wait(timeout=3600)
-        except subprocess.TimeoutExpired:
-            kill_proc(proc)
-            return None
-        finally:
-            with JOBS_LOCK:
-                PROCS.pop(job_id, None)
-        if _is_canceled(job_id) or proc.returncode != 0 or not dst.exists() or dst.stat().st_size < 1024:
-            try:
-                dst.unlink(missing_ok=True)
-            except OSError:
-                pass
-            return None
-        if quality == "audio":
-            dst = _convert_audio_file(dst, audio_format or "m4a")
-        job_update(job_id, file=str(dst))
-        return dst
-
-    # 2) Arquivo de mídia direto por HTTP (MP4/MOV/WebM/áudio ou URL sem extensão com Content-Type video/*)
     headers = {"User-Agent": ua_hdr, "Accept": "*/*"}
     if referer and referer.startswith("http"):
         headers["Referer"] = referer
@@ -1936,40 +2185,81 @@ def direct_media_fallback(job_id: str, target_url: str, out_dir: Path, title: st
     if cookie_hdr:
         headers["Cookie"] = cookie_hdr
 
+    # 1) Manifesto HLS/DASH direto via FFmpeg (com extensão na URL) — checa DRM antes de baixar
+    if re.search(r"\.(m3u8|mpd)$", path_lower):
+        try:
+            with url_open(UrlRequest(target_url, headers=headers), timeout=15) as mresp:
+                mhead = mresp.read(262144).decode("utf-8", "replace")
+            if _manifest_has_drm(mhead):
+                raise DrmError("This video is DRM protected")
+        except DrmError:
+            raise
+        except Exception:
+            pass
+        return _ffmpeg_direct_stream(job_id, target_url, out_dir, stem, sid, referer, ua_hdr, cookie_hdr,
+                                     quality, audio_format, is_hls=path_lower.endswith(".m3u8"),
+                                     clip_start_sec=clip_start_sec, clip_end_sec=clip_end_sec, clip_tag=clip_tag)
+
+    # 2) Arquivo de mídia direto por HTTP (MP4/MOV/WebM/áudio ou manifesto HLS/DASH sem extensão)
     part_path = None
+    manifest_kind = ""
+    has_clip = (clip_start_sec is not None) or (clip_end_sec is not None)
     try:
         req = UrlRequest(target_url, headers=headers)
         with url_open(req, timeout=30) as resp:
             ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            clen = int(resp.headers.get("Content-Length") or "0")
-            ext_match = re.search(r"\.(mp4|m4v|webm|mov|mkv|ogv|mp3|m4a|wav|flac|opus)$", path_lower)
-            is_media_ct = ctype.startswith(("video/", "audio/")) and ctype != "video/mp2t"
-            is_bin_media = ctype in ("application/octet-stream", "binary/octet-stream") and (bool(ext_match) or clen >= 65536)
-            if not (is_media_ct or is_bin_media):
-                return None
-            ext = _CT_EXT_MAP.get(ctype) or (ext_match.group(0).lower() if ext_match else ".mp4")
-            dst = out_dir / ("%s [%s]%s" % (stem, sid, ext))
-            n = 2
-            while dst.exists() and n < 20:
-                dst = out_dir / ("%s [%s] (%d)%s" % (stem, sid, n, ext))
-                n += 1
-            part_path = dst.with_name(dst.name + ".part")
-            job_update(job_id, progress="0%", file=str(dst))
-            done_bytes = 0
-            last_t = 0.0
-            with open(part_path, "wb") as fh:
-                while True:
-                    if _is_canceled(job_id):
-                        raise InterruptedError()
-                    chunk = resp.read(262144)
-                    if not chunk:
-                        break
-                    fh.write(chunk)
-                    done_bytes += len(chunk)
-                    now_t = time.time()
-                    if clen > 0 and now_t - last_t >= 0.25:
-                        last_t = now_t
-                        job_update(job_id, status="downloading", progress="%.1f%%" % min(100.0, done_bytes * 100.0 / clen))
+            try:
+                clen = int(str(resp.headers.get("Content-Length") or "0").split(",")[0].strip())
+            except ValueError:
+                clen = 0
+            if ctype in _MANIFEST_CTS:
+                mhead = resp.read(262144).decode("utf-8", "replace")
+                if _manifest_has_drm(mhead):
+                    raise DrmError("This video is DRM protected")
+                manifest_kind = "dash" if "dash" in ctype else "hls"
+            else:
+                ext_match = re.search(r"\.(mp4|m4v|webm|mov|mkv|ogv|mp3|m4a|wav|flac|opus)$", path_lower)
+                is_media_ct = ctype.startswith(("video/", "audio/")) and ctype != "video/mp2t"
+                is_bin_media = ctype in ("application/octet-stream", "binary/octet-stream") and (bool(ext_match) or clen >= 65536)
+                first_chunk = resp.read(262144)
+                if not first_chunk:
+                    return None
+                head_txt = first_chunk[:512].lstrip()
+                if not is_media_ct and (head_txt.startswith(b"#EXTM3U") or b"<MPD" in head_txt[:256]):
+                    if _manifest_has_drm(first_chunk.decode("utf-8", "replace")):
+                        raise DrmError("This video is DRM protected")
+                    manifest_kind = "hls" if head_txt.startswith(b"#EXTM3U") else "dash"
+                elif not (is_media_ct or is_bin_media):
+                    return None
+                elif has_clip:
+                    manifest_kind = "clip"
+                else:
+                    ext = _CT_EXT_MAP.get(ctype) or (ext_match.group(0).lower() if ext_match else ".mp4")
+                    dst = out_dir / ("%s [%s]%s" % (stem, sid, ext))
+                    n = 2
+                    while dst.exists() and n < 20:
+                        dst = out_dir / ("%s [%s] (%d)%s" % (stem, sid, n, ext))
+                        n += 1
+                    part_path = dst.with_name(dst.name + ".part")
+                    job_update(job_id, progress="0%", file=str(dst))
+                    done_bytes = 0
+                    last_t = 0.0
+                    with open(part_path, "wb") as fh:
+                        chunk = first_chunk
+                        while chunk:
+                            if _is_canceled(job_id):
+                                raise InterruptedError()
+                            fh.write(chunk)
+                            done_bytes += len(chunk)
+                            now_t = time.time()
+                            if clen > 0 and now_t - last_t >= 0.25:
+                                last_t = now_t
+                                job_update(job_id, status="downloading", progress="%.1f%%" % min(100.0, done_bytes * 100.0 / clen))
+                            chunk = resp.read(262144)
+        if manifest_kind:
+            return _ffmpeg_direct_stream(job_id, target_url, out_dir, stem, sid, referer, ua_hdr, cookie_hdr,
+                                         quality, audio_format, is_hls=(manifest_kind == "hls"),
+                                         clip_start_sec=clip_start_sec, clip_end_sec=clip_end_sec, clip_tag=clip_tag)
         if not part_path or not part_path.exists() or part_path.stat().st_size < 512:
             if part_path:
                 part_path.unlink(missing_ok=True)
@@ -1980,6 +2270,28 @@ def direct_media_fallback(job_id: str, target_url: str, out_dir: Path, title: st
             dst = _convert_audio_file(dst, audio_format or "m4a")
         job_update(job_id, file=str(dst))
         return dst
+    except DrmError:
+        raise
+    except InterruptedError:
+        with JOBS_LOCK:
+            want_save = job_id in SAVE_PARTIAL and job_id not in FORCE_DISCARD
+        if want_save and part_path and part_path.exists() and part_path.stat().st_size >= 4096:
+            rescued = _remux_partial_to_mp4([part_path], dst)
+            try:
+                part_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            if rescued:
+                if quality == "audio":
+                    rescued = _convert_audio_file(rescued, audio_format or "m4a")
+                job_update(job_id, file=str(rescued))
+                return rescued
+        if part_path:
+            try:
+                part_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return None
     except Exception:
         if part_path:
             try:
@@ -2017,6 +2329,7 @@ def run_job(job_id: str, req: dict):
     out_dir = Path(cfg.get("output_dir") or DEFAULT_CFG["output_dir"]).expanduser()
     project_dir = req.get("project_dir") or ""
     compat = bool(req.get("force_compat")) or (req["compat_override"] if isinstance(req.get("compat_override"), bool) else bool(cfg.get("compat_h264", False)))
+    site_subdir_new = False
     if project_dir:
         try:
             Path(project_dir).mkdir(parents=True, exist_ok=True)
@@ -2030,6 +2343,7 @@ def run_job(job_id: str, req: dict):
             site = urlparse(url).netloc.replace(":", "_") or "outros"
             site = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", site)
             out_dir = out_dir / site
+            site_subdir_new = not out_dir.exists()
         except Exception:
             pass
     try:
@@ -2054,7 +2368,11 @@ def run_job(job_id: str, req: dict):
                 pass
             Path(cookies_file).write_text(cookie_txt, encoding="utf-8")
 
-        out_tmpl = str(out_dir / "%(title).100s [%(id)s].%(ext)s")
+        clip_start = req.get("clip_start") or ""
+        clip_end = req.get("clip_end") or ""
+        clip_tag = req.get("clip_tag") or ""
+        clip_suffix = (" [%s]" % clip_tag) if clip_tag else ""
+        out_tmpl = str(out_dir / ("%(title).100s [%(id)s]" + clip_suffix + ".%(ext)s"))
         player_info = req.get("linkedin_info")
         if player_info:
             fd, info_file = tempfile.mkstemp(prefix="nvf_li_", suffix=".json", dir=str(TMP))
@@ -2062,13 +2380,13 @@ def run_job(job_id: str, req: dict):
             Path(info_file).write_text(json.dumps(player_info), encoding="utf-8")
         pmm = PIN_MEDIA_RE.search(urlparse(url or "").path or "")
         if pmm and (urlparse(url or "").hostname or "").endswith("pinimg.com"):
-            out_tmpl = str(out_dir / ((safe_filename(req.get("title")) or "Pinterest") + " [" + pmm.group(1)[:8] + "].%(ext)s"))
+            out_tmpl = str(out_dir / ((safe_filename(req.get("title")) or "Pinterest") + " [" + pmm.group(1)[:8] + "]" + clip_suffix + ".%(ext)s"))
         elif re.search(r"\.(m3u8|mpd)(?:$|[?#])", url or "", re.I):
             # stream cru (live do Globoplay etc.): o yt-dlp nomeia "playlist"/"index" pelo
             # basename da URL — o título que a extensão mandou é o nome do programa de verdade
             nm = (safe_filename(req.get("title")) or "video")[:100].rstrip(" .")   # --trim-filenames 150 cortaria o [hash] do fim
             sid = hashlib.sha1((url or "").encode("utf-8", "ignore")).hexdigest()[:8]
-            out_tmpl = str(out_dir / (nm + " [" + sid + "].%(ext)s"))
+            out_tmpl = str(out_dir / (nm + " [" + sid + "]" + clip_suffix + ".%(ext)s"))
         imp = supports_impersonate()
         single = req.get("single", True) is not False
         use_ff = ffmpeg_state()["ok"]          # FFmpeg que realmente EXECUTA (não basta o arquivo existir)
@@ -2099,6 +2417,11 @@ def run_job(job_id: str, req: dict):
                 if req.get("live"):
                     # live não tem "fim": MPEG-TS progressivo — parar (cancelar) já deixa um arquivo válido
                     ex += ["--hls-use-mpegts"]
+                elif clip_start or clip_end:
+                    if not ff_on:
+                        raise RuntimeError("FFmpeg é necessário para baixar apenas um trecho do vídeo.")
+                    ex += ["--download-sections", "*%s-%s" % (clip_start or "0", clip_end or "inf"),
+                           "--force-keyframes-at-cuts"]
                 job_update(job_id, ffmpeg_problem=False)
                 return run_ytdlp(job_id, u, fm, tmpl or out_tmpl, rf, ua, cookies_file, ex, imp_flag, single, ff_on,
                                  live=bool(req.get("live")))
@@ -2148,28 +2471,35 @@ def run_job(job_id: str, req: dict):
             """Carrossel do Instagram: as FOTOS falham de propósito; se já saiu vídeo, não há o que refazer."""
             return bool(IG_POST_URL_RE.match(url or "")) and bool(_videos_since(out_dir, started - 2))
 
-        if code != 0 and imp and not _is_canceled(job_id) and not ig_saved():
+        if code != 0 and imp and not _is_canceled(job_id) and not ig_saved() and not _has_drm_error(tail):
             job_update(job_id, progress="tentando modo compatível...")
             code, tail, _pct = attempt(url, referer, False)
 
-        if code != 0 and fallback and fallback != url and not _is_canceled(job_id) and not ig_saved():
+        if code != 0 and fallback and fallback != url and not _is_canceled(job_id) and not ig_saved() and not _has_drm_error(tail):
             job_update(job_id, progress="usando stream capturado...")
             fb_ref = req.get("fallback_referer") or referer          # Referer do iframe que pediu esse stream
             code, tail, _pct = attempt(fallback, fb_ref, imp)
-            if code != 0 and imp and not _is_canceled(job_id):
+            if code != 0 and imp and not _is_canceled(job_id) and not _has_drm_error(tail):
                 code, tail, _pct = attempt(fallback, fb_ref, False)
 
-        if code != 0 and not _is_canceled(job_id) and not ig_saved() and not req.get("live"):
+        if code != 0 and not _is_canceled(job_id) and not ig_saved() and not req.get("live") and not _has_drm_error(tail):
             # Páginas simples/independentes sem extrator no yt-dlp: tenta baixar a mídia direto com os cabeçalhos da aba.
             fb_ref = req.get("fallback_referer") or referer
             for cand_u, cand_ref in ((fallback, fb_ref), (url, referer)):
                 if not cand_u or _is_canceled(job_id):
                     continue
-                saved_direct = direct_media_fallback(
-                    job_id, cand_u, out_dir, req.get("title") or "",
-                    cand_ref, ua, cookie_txt if cfg.get("use_cookies", True) else "",
-                    quality, req.get("audio_format") or "m4a",
-                )
+                try:
+                    saved_direct = direct_media_fallback(
+                        job_id, cand_u, out_dir, req.get("title") or "",
+                        cand_ref, ua, cookie_txt if cfg.get("use_cookies", True) else "",
+                        quality, req.get("audio_format") or "m4a",
+                        clip_start_sec=req.get("clip_start_sec"),
+                        clip_end_sec=req.get("clip_end_sec"),
+                        clip_tag=clip_tag,
+                    )
+                except DrmError as de:
+                    tail.append("ERROR: %s" % de)
+                    break
                 if saved_direct:
                     code = 0
                     break
@@ -2179,20 +2509,43 @@ def run_job(job_id: str, req: dict):
         sanitize_files(_videos_since(out_dir, started - 2))
         ig_videos = _videos_since(out_dir, started - 2) if (IG_POST_URL_RE.match(url or "") and code != 0) else []
         if _is_canceled(job_id):
-            # live de nascença (req.live) saiu com --hls-use-mpegts → o .part é TS válido.
-            # Live marcada pela SONDA nasceu sem a flag: um .part de MP4 fragmentado é inútil —
-            # exige conteúdo TS igual um VOD (o header 0x47 decide, não a flag)
             is_live = bool(req.get("live"))
             with JOBS_LOCK:
                 job_now = dict(JOBS.get(job_id) or req)
-            rescued = _rescue_partials(out_dir, started - 2, ts_only=not is_live,
-                                       markers=_job_markers(job_now), job_id=job_id)
-            if rescued:
-                # "Parar e salvar" em live: o trecho gravado virou arquivo — conta como concluído, não cancelado
-                job_update(job_id, status="done", progress="gravação salva", file=str(rescued[-1]),
-                           files=len(rescued), error="", finished=time.time())
-            else:
+                want_discard = job_id in FORCE_DISCARD
+                want_save = job_id in SAVE_PARTIAL
+            markers_now = _job_markers(job_now)
+            if want_discard:
+                _cleanup_job_parts(out_dir, started - 2, markers=markers_now, job_id=job_id)
+                _remove_unmerged(out_dir, started)
+                if site_subdir_new:
+                    try: out_dir.rmdir()
+                    except OSError: pass
                 job_update(job_id, status="canceled", progress="cancelado", error="", finished=time.time())
+            else:
+                rescued = _rescue_partials(out_dir, started - 2, ts_only=(not is_live and not want_save),
+                                           markers=markers_now, job_id=job_id, save_requested=want_save)
+                if rescued:
+                    final_f = sanitize_files([rescued[-1]])[0]
+                    if compat and quality != "audio":
+                        st_ff = ffmpeg_state()
+                        if st_ff.get("ok") and st_ff.get("probe_path"):
+                            with COMPAT_LOCK:
+                                final_f = _compat_one(job_id, final_f, 1, 1, st_ff, allow_save=True)
+                    msg_saved = "gravação salva" if is_live else "trecho salvo"
+                    if want_save and not is_live and quality != "audio":
+                        pinfo = _probe_codecs(final_f)
+                        if pinfo and pinfo[0] and not pinfo[1]:
+                            msg_saved = "trecho salvo (sem áudio)"
+                    job_update(job_id, status="done", progress=msg_saved, file=str(final_f),
+                               files=len(rescued), error="", finished=time.time())
+                else:
+                    _remove_unmerged(out_dir, started)
+                    if site_subdir_new:
+                        try: out_dir.rmdir()
+                        except OSError: pass
+                    prog_cancel = "cancelado (trecho ainda ilegível)" if want_save else "cancelado"
+                    job_update(job_id, status="canceled", progress=prog_cancel, error="", finished=time.time())
         elif ig_videos:
             # carrossel: os itens que são FOTO falham de propósito; o que importa é que os vídeos foram salvos
             job_update(job_id, status="done", progress="100%", file=str(ig_videos[-1]), files=len(ig_videos),
@@ -2216,11 +2569,18 @@ def run_job(job_id: str, req: dict):
             err = next((l[6:].strip() for l in reversed(tail) if l.startswith("ERROR:")), "")
             if not err:
                 err = tail[-1] if tail else "Falha ao baixar (veja se o yt-dlp está atualizado)"
+            if site_subdir_new:
+                try: out_dir.rmdir()
+                except OSError: pass
             job_update(job_id, status="error", error=friendly_error(err)[:400], finished=time.time())
 
     except Exception as exc:
         job_update(job_id, status="error", error=str(exc)[:400], finished=time.time())
     finally:
+        with JOBS_LOCK:
+            SAVE_PARTIAL.discard(job_id)
+            FORCE_DISCARD.discard(job_id)
+            GRACEFUL_PROCS.discard(job_id)
         if info_file:
             try: os.remove(info_file)
             except OSError: pass
@@ -2275,7 +2635,9 @@ def new_job(req: dict):
                     and j.get("quality") == quality
                     and j.get("audio_format", "m4a") == req.get("audio_format", "m4a")
                     and j.get("import_app", "") == req.get("import_app", "")
-                    and j.get("requested_dir", "") == req.get("project_dir", "")):
+                    and j.get("requested_dir", "") == req.get("project_dir", "")
+                    and j.get("clip_start", "") == req.get("clip_start", "")
+                    and j.get("clip_end", "") == req.get("clip_end", "")):
                 return j["id"], True
         if len(active) >= MAX_ACTIVE:
             raise QueueFull()
@@ -2294,6 +2656,9 @@ def new_job(req: dict):
             "project": req.get("project", ""),
             "batch": req.get("batch", ""),                 # itens de lista têm janela própria de progresso
             "live": bool(req.get("live")),                 # live: gravação "infinita" — a UI mostra tempo gravado, não %
+            "clip_start": req.get("clip_start", ""),
+            "clip_end": req.get("clip_end", ""),
+            "clip_label": req.get("clip_label", ""),
         }
     EXECUTOR.submit(run_job, job_id, req)
     return job_id, False
@@ -2430,7 +2795,7 @@ def _sweep_stale_procs(boot_time: float):
         pass
 
 
-def cancel_job(job_id: str) -> bool:
+def cancel_job(job_id: str, save=None) -> bool:
     with JOBS_LOCK:
         job = JOBS.get(job_id)
         if not job or job["status"] not in ACTIVE:
@@ -2438,18 +2803,44 @@ def cancel_job(job_id: str) -> bool:
         if job_id in CANCELED:
             return True                                    # cancel já pedido: 2º pedido é sucesso idempotente, sem kill/reap duplicado
         CANCELED.add(job_id)
+        if save is True:
+            SAVE_PARTIAL.add(job_id)
+            FORCE_DISCARD.discard(job_id)
+        elif save is False:
+            FORCE_DISCARD.add(job_id)
+            SAVE_PARTIAL.discard(job_id)
         proc = PROCS.get(job_id)
+        graceful = (save is True or (save is None and job.get("live"))) and (job_id in GRACEFUL_PROCS)
         queued = job["status"] == "queued"
     if queued:
         job_update(job_id, status="canceled", progress="cancelado", finished=time.time())
     else:
-        job_update(job_id, status="stopping", progress="parando…")   # mesmo sem proc (worker entre tentativas) a UI mostra a parada
+        lbl = "salvando trecho…" if save is True else ("cancelando…" if save is False else "parando…")
+        job_update(job_id, status="stopping", progress=lbl)   # mesmo sem proc (worker entre tentativas) a UI mostra a parada
     if proc is not None:
-        kill_proc(proc)                                  # /T derruba raiz + yt-dlp real + ffmpeg de uma vez
-        # raiz já morta? sobra neto órfão segurando pipe/arquivo — a varredura roda em
-        # thread pra não segurar a resposta do /cancel (WMI leva alguns segundos)
-        threading.Thread(target=_orphan_sweep, args=(job_id, _job_markers(job), job.get("created") or 0),
-                         daemon=True).start()
+        if graceful:
+            def _stop_graceful(p_=proc, jid_=job_id, jb_=dict(job)):
+                try:
+                    if p_.stdin:
+                        p_.stdin.write("q\n")
+                        p_.stdin.flush()
+                        p_.stdin.close()
+                except Exception:
+                    pass
+                deadline = time.time() + 4.0
+                while time.time() < deadline:
+                    if p_.poll() is not None:
+                        return
+                    time.sleep(0.15)
+                kill_proc(p_)
+                _orphan_sweep(jid_, _job_markers(jb_), jb_.get("created") or 0)
+            threading.Thread(target=_stop_graceful, daemon=True).start()
+        else:
+            kill_proc(proc)                                  # /T derruba raiz + yt-dlp real + ffmpeg de uma vez
+            # raiz já morta? sobra neto órfão segurando pipe/arquivo — a varredura roda em
+            # thread pra não segurar a resposta do /cancel (WMI leva alguns segundos)
+            threading.Thread(target=_orphan_sweep, args=(job_id, _job_markers(job), job.get("created") or 0),
+                             daemon=True).start()
 
     def _reap(jid=job_id):
         """Kill/resgate travados não podem deixar o job eterno em 'stopping' (slot + pilula presos).
@@ -2768,16 +3159,37 @@ def feed_url_reason(url: str) -> str:
         if host == "youtu.be":
             return "YouTube" if root else ""
         if host.endswith("youtube.com"):
-            return "YouTube" if root or seg in ("feed", "results", "gaming", "music", "premium", "kids",
-                                                "playlist", "hashtag", "channel", "user", "show") or seg.startswith("@") else ""
+            return "YouTube" if root or p.rstrip("/").lower() == "/live" or seg in (
+                "feed", "results", "gaming", "music", "premium", "kids",
+                "playlist", "playlists", "hashtag", "channel", "user", "show", "podcasts") or seg.startswith("@") else ""
         if host.endswith("tiktok.com"):
             return "TikTok" if root or seg.lower() in ("foryou", "following", "discover", "explore", "search") else ""
         if host.endswith("instagram.com"):
             return "Instagram" if root or p.rstrip("/").lower() in ("/explore", "/reels") else ""
-        if host in ("x.com", "www.x.com", "twitter.com", "www.twitter.com"):
-            return "X" if root or seg.lower() in ("home", "explore", "i") else ""
+        if host in ("x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"):
+            if seg.lower() == "i":
+                if re.match(r"^/i/(?:(?:web/)?status/\d+|broadcasts/[\w-]+)", p, re.I):
+                    return ""
+                return "X"
+            return "X" if root or seg.lower() in ("home", "explore") else ""
         if host.endswith("facebook.com"):
-            return "Facebook" if root or p.rstrip("/").lower() in ("/watch", "/reel", "/video", "/stories", "/marketplace", "/groups") else ""
+            pl = p.rstrip("/").lower()
+            if pl == "/watch" and parse_qs(u.query).get("v"):
+                return ""
+            return "Facebook" if root or pl in ("/watch", "/reel", "/video", "/stories", "/marketplace", "/groups") else ""
+        if host.endswith("reddit.com"):
+            pl = p.rstrip("/").lower()
+            if "/comments/" in pl or "/s/" in pl:
+                return ""
+            return "Reddit" if root or seg.lower() in ("r", "popular", "all", "best", "hot", "new", "top", "rising", "explore", "search") else ""
+        if host.endswith("threads.net") or host.endswith("threads.com"):
+            if "/post/" in p.lower():
+                return ""
+            return "Threads" if root or seg.lower() in ("search", "activity", "following", "for_you") else ""
+        if host.endswith("bsky.app"):
+            if "/post/" in p.lower():
+                return ""
+            return "Bluesky" if root or seg.lower() in ("search", "feeds", "notifications", "lists") else ""
         if host.endswith("vimeo.com"):
             return "Vimeo" if root or seg.lower() in ("categories", "channels", "groups", "feed", "watch",
                                                       "upgrade", "features", "blog", "ondemand") else ""
@@ -2797,6 +3209,64 @@ def feed_url_reason(url: str) -> str:
     except Exception:
         pass
     return ""
+
+
+def _parse_clip_time(raw):
+    """Aceita SS, MM:SS ou HH:MM:SS (com decimal opcional). Devolve (segundos, HH:MM:SS) ou (None, '')."""
+    if raw is None:
+        return None, ""
+    s = str(raw).strip()
+    if not s:
+        return None, ""
+    if not re.fullmatch(r"\d+(?::\d{1,2}){0,2}(?:\.\d{1,3})?", s):
+        raise ValueError("Tempo do trecho inválido. Use MM:SS ou HH:MM:SS (ex.: 01:30).")
+    parts = s.split(":")
+    try:
+        nums = [float(x) for x in parts]
+    except ValueError:
+        raise ValueError("Tempo do trecho inválido. Use MM:SS ou HH:MM:SS (ex.: 01:30).")
+    if len(nums) == 1:
+        sec = nums[0]
+    elif len(nums) == 2:
+        if nums[1] >= 60:
+            raise ValueError("Segundos inválidos no trecho (use valores de 00 a 59).")
+        sec = nums[0] * 60 + nums[1]
+    else:
+        if nums[1] >= 60 or nums[2] >= 60:
+            raise ValueError("Minutos ou segundos inválidos no trecho (use valores de 00 a 59).")
+        sec = nums[0] * 3600 + nums[1] * 60 + nums[2]
+    if sec < 0 or sec > 99 * 3600:
+        raise ValueError("Tempo do trecho fora do limite permitido.")
+    whole = int(sec)
+    frac = sec - whole
+    h, rem = divmod(whole, 3600)
+    m, sc = divmod(rem, 60)
+    canon = "%02d:%02d:%02d%s" % (h, m, sc, ("%.3f" % frac)[1:].rstrip("0").rstrip(".") if frac >= 0.001 else "")
+    return sec, canon
+
+
+def _format_clip_short(sec) -> str:
+    if sec is None:
+        return ""
+    whole = int(round(sec))
+    h, rem = divmod(whole, 3600)
+    m, sc = divmod(rem, 60)
+    return "%d:%02d:%02d" % (h, m, sc) if h else "%02d:%02d" % (m, sc)
+
+
+def _format_clip_tag(start_sec, end_sec) -> str:
+    def one(s):
+        whole = int(round(s))
+        h, rem = divmod(whole, 3600)
+        m, sc = divmod(rem, 60)
+        if h:
+            return "%dh%02dm%02ds" % (h, m, sc)
+        if m:
+            return "%dm%02ds" % (m, sc)
+        return "%ds" % sc
+    a = one(start_sec) if start_sec is not None else "0s"
+    b = one(end_sec) if end_sec is not None else "fim"
+    return "%s-%s" % (a, b)
 
 
 def prepare_download(body):
@@ -2825,6 +3295,19 @@ def prepare_download(body):
            "cookies": clean_cookies(body.get("cookies")), "organizeBySite": body.get("organizeBySite") is True,
            "single": body.get("single") is not False,
            "live": body.get("live") is True}
+    cs_sec, cs_str = _parse_clip_time(body.get("clipStart") if body.get("clipStart") is not None else body.get("clip_start"))
+    ce_sec, ce_str = _parse_clip_time(body.get("clipEnd") if body.get("clipEnd") is not None else body.get("clip_end"))
+    if cs_sec is not None or ce_sec is not None:
+        if req["live"]:
+            raise ValueError("Recorte por tempo não se aplica a transmissões ao vivo. Use 'Salvar trecho' quando quiser parar.")
+        if cs_sec is not None and ce_sec is not None and ce_sec <= cs_sec:
+            raise ValueError("O tempo final do trecho precisa ser maior que o tempo inicial.")
+        req["clip_start"] = cs_str
+        req["clip_end"] = ce_str
+        req["clip_start_sec"] = cs_sec
+        req["clip_end_sec"] = ce_sec
+        req["clip_tag"] = _format_clip_tag(cs_sec, ce_sec)
+        req["clip_label"] = "%s–%s" % (_format_clip_short(cs_sec or 0), _format_clip_short(ce_sec) if ce_sec is not None else "fim")
     if body.get("linkedinManifest") is not None:
         req["linkedin_info"] = linkedin_player_info(body["linkedinManifest"], req["title"])
     if isinstance(body.get("compat"), bool):
@@ -2878,6 +3361,9 @@ def create_batch(body):
         if not isinstance(item, dict) or not clean_url(item.get("url")):
             raise ValueError("Há um endereço inválido na seleção.")
         url = clean_url(item["url"])
+        feed_site = feed_url_reason(url)
+        if feed_site:
+            raise ValueError("%s: um dos links da lista aponta para o feed, não para um vídeo específico." % feed_site)
         if url not in seen:
             seen.add(url)
             items.append({"url": url, "title": clean_header(item.get("title"), 300), "status": "pending",
@@ -2941,7 +3427,7 @@ _MIME_BY_EXT = {
 
 def _restore_handoff_entry(entry: dict):
     """Se o navegador não concluir a leitura da cópia temporária, devolve o arquivo original intacto."""
-    if not entry or not entry.get("staged") or entry.get("served"):
+    if not entry or not entry.get("staged") or entry.get("served") or entry.get("serving"):
         return
     src = entry.get("src")
     orig = entry.get("orig")
@@ -2956,7 +3442,7 @@ def _restore_handoff_entry(entry: dict):
 
 def _prune_handoffs_locked():
     now_t = time.time()
-    for tk in [k for k, v in HANDOFFS.items() if now_t - v.get("at", 0) > HANDOFF_TTL]:
+    for tk in [k for k, v in HANDOFFS.items() if not v.get("serving") and now_t - v.get("at", 0) > HANDOFF_TTL]:
         ent = HANDOFFS.pop(tk, None)
         _restore_handoff_entry(ent)
 
@@ -3011,14 +3497,15 @@ def prepare_browser_handoff(job_id: str) -> dict:
             src_path = fp
             staged = False
             if in_downloads:
-                stage_cand = TMP / ("nvf_ho_" + token + fp.suffix)
-                try:
-                    os.replace(str(fp), str(stage_cand))
-                    src_path = stage_cand
-                    staged = True
-                except OSError:
-                    src_path = fp
-                    staged = False
+                # Stage na mesma pasta (mesmo volume/disco -> os.replace atômico mesmo em D:\Downloads) com fallback em TMP
+                for stage_cand in (fp.parent / (".nvf_ho_" + token + fp.suffix), TMP / ("nvf_ho_" + token + fp.suffix)):
+                    try:
+                        os.replace(str(fp), str(stage_cand))
+                        src_path = stage_cand
+                        staged = True
+                        break
+                    except OSError:
+                        continue
 
             entry = {
                 "token": token,
@@ -3029,13 +3516,17 @@ def prepare_browser_handoff(job_id: str) -> dict:
                 "rel": rel_name,
                 "at": time.time(),
                 "served": False,
+                "serving": False,
             }
             HANDOFFS[token] = entry
             if staged:
                 def _guard(tk=token):
                     time.sleep(25.0)
                     with HANDOFF_LOCK:
-                        ent = HANDOFFS.pop(tk, None)
+                        ent = HANDOFFS.get(tk)
+                        if not ent or ent.get("serving") or ent.get("served"):
+                            return
+                        HANDOFFS.pop(tk, None)
                         _restore_handoff_entry(ent)
                 threading.Thread(target=_guard, daemon=True).start()
             items.append({
@@ -3147,7 +3638,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.send_response(204)
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-NoeVFX-Client")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-NoeVFX-Client, X-NoeVFX-Panel")
         self.send_header("Access-Control-Max-Age", "600")
         self._cors()
         self.send_header("Content-Length", "0")
@@ -3161,6 +3652,8 @@ class Handler(BaseHTTPRequestHandler):
             _prune_handoffs_locked()
             ent = HANDOFFS.get(token)
             src = Path(ent["src"]) if ent else None
+            if ent and not head_only:
+                ent["serving"] = True
         if not ent or not src or not src.is_file():
             self._json(404, {"error": "not found"})
             return
@@ -3188,10 +3681,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(buf)
         except Exception:
             completed = False
-        if completed:
-            with HANDOFF_LOCK:
-                cur = HANDOFFS.get(token)
-                if cur and not cur.get("served"):
+        with HANDOFF_LOCK:
+            cur = HANDOFFS.get(token)
+            if cur:
+                cur["serving"] = False
+                if completed and not cur.get("served"):
                     cur["served"] = True
                     def _cleanup(tk=token):
                         time.sleep(20.0)
@@ -3203,6 +3697,9 @@ class Handler(BaseHTTPRequestHandler):
                                 except OSError:
                                     pass
                     threading.Thread(target=_cleanup, daemon=True).start()
+                elif not completed and not cur.get("served"):
+                    HANDOFFS.pop(token, None)
+                    _restore_handoff_entry(cur)
 
     def do_HEAD(self):
         parsed = urlparse(self.path)
@@ -3435,9 +3932,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/cancel":
             jid = body.get("id", "")
             src = _logsafe(body.get("src") or "?")
-            ok = isinstance(jid, str) and cancel_job(jid)
+            save_opt = body.get("save") if isinstance(body.get("save"), bool) else None
+            ok = isinstance(jid, str) and cancel_job(jid, save=save_opt)
             try:
-                print("[%s] cancel %s <- %s -> %s" % (time.strftime("%H:%M:%S"), _logsafe(jid, 40), src,
+                print("[%s] cancel %s <- %s (save=%s) -> %s" % (time.strftime("%H:%M:%S"), _logsafe(jid, 40), src, save_opt,
                       "ok" if ok else "recusado (job não ativo)"), flush=True)   # forense: quem pediu e quando (server.log)
             except Exception:
                 pass                                           # o log nunca pode derrubar a resposta do cancel
@@ -3618,8 +4116,19 @@ def update_apply_package(zip_path: Path, latest: str, root: Path, plat: str) -> 
             tmp = dest.with_name(dest.name + ".novo")
             tmp.write_bytes(z.read(member))
             os.replace(str(tmp), str(dest))
+        # remove arquivos obsoletos da versão antiga dentro de extension/
+        new_ext_rels = {r[len("extension/"):] for r in want if r.startswith("extension/")}
+        ext_root = root / "extension"
+        for old_f in list(ext_root.rglob("*")):
+            if old_f.is_file() and old_f.relative_to(ext_root).as_posix() not in new_ext_rels:
+                try:
+                    old_f.unlink()
+                except OSError:
+                    pass
         panel = {n[len(prefix + "adobe/"):]: n for n in names if n.startswith(prefix + "adobe/")}
         panel_ok = install_panel_files({k: z.read(v) for k, v in panel.items()}) if panel else None
+        if panel_ok:
+            enable_cep_panels()
     return {"backup": str(bk), "files": len(want), "panel": panel_ok}
 
 
@@ -3633,25 +4142,38 @@ def cep_panel_dir():
 
 
 def install_panel_files(files: dict, base=None):
-    """Troca o painel inteiro (arquivos novos numa pasta ao lado e depois a troca), para nunca ficar meio velho e meio novo."""
+    """Troca o painel inteiro com rollback atômico (nunca deixa metade velho e metade novo se o editor travar um arquivo)."""
     dest = base or cep_panel_dir()
     if not dest or not files or "CSXS/manifest.xml" not in files:
         return False
     if any(r.startswith("/") or ".." in r.replace("\\", "/").split("/") or ":" in r for r in files):
         return False
     tmp = dest.with_name(dest.name + ".novo")
+    old = dest.with_name(dest.name + ".antigo")
+    moved_old = False
     try:
-        if tmp.exists():
-            shutil.rmtree(tmp)
+        for d in (tmp, old):
+            if d.exists():
+                shutil.rmtree(d)
         for rel, data in files.items():
             f = tmp / rel
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(data)
         if dest.exists():
-            shutil.rmtree(dest)
+            os.replace(str(dest), str(old))
+            moved_old = True
         os.replace(str(tmp), str(dest))
+        if old.exists():
+            shutil.rmtree(old, ignore_errors=True)
         return True
     except Exception:
+        if moved_old and old.exists() and not dest.exists():
+            try:
+                os.replace(str(old), str(dest))
+            except OSError:
+                pass
+        if tmp.exists():
+            shutil.rmtree(tmp, ignore_errors=True)
         return False
 
 
@@ -3670,11 +4192,11 @@ def enable_cep_panels():
     try:
         if IS_WIN:
             import winreg
-            for v in range(9, 21):
+            for v in range(9, 29):
                 with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Adobe\CSXS.%d" % v) as k:
                     winreg.SetValueEx(k, "PlayerDebugMode", 0, winreg.REG_SZ, "1")
         elif IS_MAC:
-            for v in range(9, 21):
+            for v in range(9, 29):
                 subprocess.run(["defaults", "write", "com.adobe.CSXS.%d" % v, "PlayerDebugMode", "1"], capture_output=True, timeout=10, check=True)
         return True
     except Exception:
@@ -3806,21 +4328,40 @@ def _restart_self():
             HTTPD.server_close()
     except Exception:
         pass
+    log_fh = None
     try:
         args = [a for a in sys.argv[1:] if a != "--replace"] + ["--replace"]
-        kw = {"cwd": str(BASE), "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        out_stream = subprocess.DEVNULL
+        if installed_layout():
+            try:
+                log_fh = open(BASE.parent / "server.log", "ab")
+                out_stream = log_fh
+            except OSError:
+                out_stream = subprocess.DEVNULL
+        kw = {"cwd": str(BASE), "stdin": subprocess.DEVNULL, "stdout": out_stream, "stderr": out_stream}
         if IS_WIN:
-            kw["creationflags"] = 0x00000008 | 0x00000200 | NO_WINDOW        # DETACHED_PROCESS | NEW_PROCESS_GROUP | sem janela
+            kw["creationflags"] = 0x00000200 | NO_WINDOW                     # NEW_PROCESS_GROUP | CREATE_NO_WINDOW (sem DETACHED_PROCESS conflitante)
         else:
             kw["start_new_session"] = True
         subprocess.Popen([sys.executable, str(BASE / "server.py")] + args, **kw)
     finally:
+        if log_fh is not None:
+            try:
+                log_fh.close()
+            except Exception:
+                pass
         time.sleep(0.25)
         os._exit(0)
 
 
 def main():
     global HTTPD
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            if _stream and hasattr(_stream, "reconfigure"):
+                _stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     replacing = "--replace" in sys.argv[1:]
     if not replacing and already_running():
         print("[NOÉ VFX] Já existe um servidor rodando na porta %d." % PORT, flush=True)

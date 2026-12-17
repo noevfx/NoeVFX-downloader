@@ -103,6 +103,7 @@ note "=== instalacao iniciada ($OS $ARCH)"
 
 # ----------------------------------------------------------- 1. copiar ------
 step "[1/6] Copiando a extensao e o servidor"
+rm -rf "$DEST/extension"
 mkdir -p "$DEST/extension" "$DEST/server"
 if cp -R "$BASE/extension/." "$DEST/extension/" && cp -R "$BASE/server/." "$DEST/server/"; then
   chmod -R u+rwX "$DEST" 2>/dev/null
@@ -115,7 +116,7 @@ if cp -R "$BASE/extension/." "$DEST/extension/" && cp -R "$BASE/server/." "$DEST
     if cp -R "$BASE/adobe/." "$PANEL_DIR/"; then
       # "modo de painéis" da Adobe (só painéis CEP deste usuário), como a própria Adobe indica
       printf "   Ativando paineis da Adobe...\n"
-      for v in 9 10 11 12 13 14 15 16 17 18 19 20; do defaults write "com.adobe.CSXS.$v" PlayerDebugMode 1 >/dev/null 2>&1; done
+      for v in $(seq 9 28); do defaults write "com.adobe.CSXS.$v" PlayerDebugMode 1 >/dev/null 2>&1; done
       ok "Painel do Premiere e do After Effects instalado (Janela > Extensoes > Noe VFX for Editors)"
     else
       err "Nao consegui instalar o painel do Premiere e After Effects"
@@ -161,7 +162,7 @@ managed_python() {   # preenche MPY com um Python 3.12 portatil (baixa se precis
 # Ferramentas de Desenvolvedor (varios GB): so e usado se elas ja estiverem instaladas.
 if [ "${NOEVFX_FORCE_PORTABLE_PYTHON:-0}" != "1" ]; then     # (=1 so nos testes: simula maquina sem Python)
   for c in "$DEST/python/"*/bin/python3 /opt/homebrew/bin/python3 /usr/local/bin/python3 \
-           "$(command -v python3.13 2>/dev/null)" "$(command -v python3.12 2>/dev/null)" \
+           "$(command -v python3.14 2>/dev/null)" "$(command -v python3.13 2>/dev/null)" "$(command -v python3.12 2>/dev/null)" \
            "$(command -v python3.11 2>/dev/null)" "$(command -v python3.10 2>/dev/null)" \
            "$(command -v python3.9 2>/dev/null)" "$(command -v python3 2>/dev/null)"; do
     if [ "$c" = "/usr/bin/python3" ] && [ "$OS" = "Darwin" ] && ! xcode-select -p >/dev/null 2>&1; then continue; fi

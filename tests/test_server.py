@@ -797,6 +797,192 @@ class SiteRulesCase(unittest.TestCase):
             self.assertEqual(dst.read_bytes(), payload)
             m.JOBS.pop("jfb", None)
 
+    def test_v3211_compat_plataformas_adobe_e_remux(self):
+        import io
+        from unittest.mock import patch
+        m = self.m
+        # 1) Facebook watch/?v=, X /i/status/, X /i/broadcasts/, YouTube /live/ID, Reddit, Threads, Bluesky
+        for ok_url in (
+            "https://www.facebook.com/watch/?v=1234567890",
+            "https://x.com/i/status/1700000000000000000",
+            "https://x.com/i/web/status/1700000000000000000",
+            "https://x.com/i/broadcasts/1OyKAVbXyZ",
+            "https://www.youtube.com/live/aqz-KE-bpKQ",
+            "https://www.reddit.com/r/blender/comments/10d8r6p/big_buck_bunny/",
+            "https://www.threads.com/@user/post/AbCd123",
+            "https://bsky.app/profile/user.bsky.social/post/3lxyz",
+        ):
+            self.assertEqual(m.feed_url_reason(ok_url), "", ok_url)
+        for feed_url in (
+            "https://www.facebook.com/watch/",
+            "https://x.com/i/bookmarks",
+            "https://www.youtube.com/live/",
+            "https://www.reddit.com/",
+            "https://www.reddit.com/r/blender/",
+            "https://www.threads.com/",
+            "https://bsky.app/",
+        ):
+            self.assertTrue(bool(m.feed_url_reason(feed_url)), feed_url)
+
+        # 2) Vimeo ?h=<hash> preservado
+        vu, vr = m.normalize_target("https://vimeo.com/123456789?h=abcdef1234", "")
+        self.assertEqual(vu, "https://player.vimeo.com/video/123456789?h=abcdef1234")
+        self.assertEqual(vr, "https://vimeo.com/")
+
+        # 3) Adobe Beta + prefixo \\?\ do Premiere 2025-2027
+        self.assertIn("adobe premiere pro (beta).exe", m.ADOBE_APPS["premiere"]["exes"])
+        self.assertEqual(m._strip_win_extended(r"\\?\D:\Projetos\teste.prproj"), r"D:\Projetos\teste.prproj")
+        self.assertEqual(m._strip_win_extended(r"\\?\UNC\srv\share\a.prproj"), r"\\srv\share\a.prproj")
+
+        # 4) create_batch valida feed_url_reason também nos itens 2..N
+        with self.assertRaises(ValueError):
+            m.create_batch({"items": [
+                {"url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ"},
+                {"url": "https://www.facebook.com/watch/"},
+            ]})
+
+        # 5) MKV H.264+AAC vira MP4 no modo compat_h264 (Premiere/AE não abrem MKV) e dimensão ímpar converte sem erro
+        st = m.ffmpeg_state()
+        if st.get("ok") and st.get("probe_path"):
+            with tempfile.TemporaryDirectory() as d:
+                mkv = Path(d) / "clip.mkv"
+                subprocess.run([st["path"], "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=15:duration=1",
+                                "-f", "lavfi", "-i", "sine=duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(mkv)],
+                               check=True, capture_output=True)
+                m.JOBS["jmkv"] = {"id": "jmkv", "status": "downloading"}
+                out = m.compat_fix("jmkv", Path(d), time.time() - 60)
+                self.assertEqual([p.name for p in out], ["clip.mp4"])
+                self.assertFalse(mkv.exists())
+                m.JOBS.pop("jmkv", None)
+
+                # Dimensão ímpar (321x181) em VP9 -> converte para H.264 par sem falhar
+                sub_odd = Path(d) / "odd_dir"
+                sub_odd.mkdir()
+                odd = sub_odd / "odd.webm"
+                r_odd = subprocess.run([st["path"], "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=321x181:rate=15:duration=1",
+                                        "-c:v", "libvpx-vp9", "-b:v", "200k", str(odd)], capture_output=True)
+                if r_odd.returncode == 0:
+                    m.JOBS["jodd"] = {"id": "jodd", "status": "downloading"}
+                    out_odd = m.compat_fix("jodd", sub_odd, time.time() - 60)
+                    self.assertEqual([p.name for p in out_odd], ["odd.mp4"])
+                    info_odd = m._probe_codecs(out_odd[0])
+                    self.assertEqual(info_odd[0], "h264")
+                    self.assertEqual(info_odd[3] % 2, 0)
+                    self.assertEqual(info_odd[4] % 2, 0)
+                    m.JOBS.pop("jodd", None)
+
+        # 6) Manifesto HLS sem extensão na URL (só Content-Type) roteia para _ffmpeg_direct_stream
+        class FakeHlsResp(io.BytesIO):
+            headers = {"Content-Type": "application/vnd.apple.mpegurl"}
+            def __enter__(self): return self
+            def __exit__(self, *a): self.close()
+
+        called = {}
+        def fake_ff(*a, **kw):
+            called["url"] = a[1]
+            called["is_hls"] = kw.get("is_hls")
+            return Path(a[2]) / "ok.mp4"
+
+        with tempfile.TemporaryDirectory() as d:
+            m.JOBS["jhlsct"] = {"id": "jhlsct", "status": "downloading"}
+            with patch.object(m, "url_open", side_effect=lambda *a, **k: FakeHlsResp(b"#EXTM3U\n")), \
+                 patch.object(m, "_ffmpeg_direct_stream", side_effect=fake_ff):
+                res = m.direct_media_fallback("jhlsct", "https://cdn.exemplo/stream/abc?token=1", Path(d),
+                                              "Aula", "https://site.exemplo/", "", "", "best", "")
+            self.assertIsNotNone(res)
+            self.assertEqual(called.get("is_hls"), True)
+            m.JOBS.pop("jhlsct", None)
+
+    def test_v3211_drm_bloqueia_fallback_ffmpeg(self):
+        import io
+        from unittest.mock import patch
+        m = self.m
+        # Manifesto DASH com ContentProtection (Widevine/Prime Video) -> DrmError sem chamar FFmpeg
+        class FakeResp(io.BytesIO):
+            def __init__(self, body, ct):
+                super().__init__(body)
+                self.headers = {"Content-Type": ct}
+            def __enter__(self): return self
+            def __exit__(self, *a): self.close()
+
+        mpd_drm = b'<MPD><Period><AdaptationSet><ContentProtection schemeIdUri="urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"/></AdaptationSet></Period></MPD>'
+        hls_drm = b'#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://fairplay",KEYFORMAT="com.apple.streamingkeydelivery"\n'
+        hls_aes = b'#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="https://cdn.exemplo/k.key"\n#EXTINF:6,\nseg1.ts\n'
+
+        self.assertTrue(m._manifest_has_drm(mpd_drm.decode()))
+        self.assertTrue(m._manifest_has_drm(hls_drm.decode()))
+        self.assertFalse(m._manifest_has_drm(hls_aes.decode()))
+        self.assertTrue(m._has_drm_error(["ERROR: [generic] foo.mpd: This video is DRM protected"]))
+        self.assertFalse(m._has_drm_error(["ERROR: HTTP Error 403"]))
+
+        ff_called = []
+        with tempfile.TemporaryDirectory() as d:
+            m.JOBS["jdrm"] = {"id": "jdrm", "status": "downloading"}
+            with patch.object(m, "url_open", side_effect=lambda *a, **k: FakeResp(mpd_drm, "application/dash+xml")), \
+                 patch.object(m, "_ffmpeg_direct_stream", side_effect=lambda *a, **k: ff_called.append(1)):
+                with self.assertRaises(m.DrmError):
+                    m.direct_media_fallback("jdrm", "https://cdn.amazon.exemplo/movie_corrected.mpd", Path(d),
+                                            "Filme", "https://www.primevideo.com/", "", "", "best", "")
+            self.assertEqual(ff_called, [])
+
+            # HLS com AES-128 comum (não DRM) continua permitido
+            with patch.object(m, "url_open", side_effect=lambda *a, **k: FakeResp(hls_aes, "application/vnd.apple.mpegurl")), \
+                 patch.object(m, "_ffmpeg_direct_stream", return_value=Path(d) / "ok.mp4") as mk_ff:
+                res = m.direct_media_fallback("jdrm", "https://cdn.exemplo/video.m3u8", Path(d),
+                                              "Aula", "https://site.exemplo/", "", "", "best", "")
+                self.assertIsNotNone(res)
+                self.assertEqual(mk_ff.call_count, 1)
+            m.JOBS.pop("jdrm", None)
+
+    def test_v3211_trecho_e_salvar_parcial(self):
+        m = self.m
+        # 1) Parser de tempo de trecho
+        self.assertEqual(m._parse_clip_time("90"), (90.0, "00:01:30"))
+        self.assertEqual(m._parse_clip_time("27:12"), (1632.0, "00:27:12"))
+        self.assertEqual(m._parse_clip_time("1:02:03.5"), (3723.5, "01:02:03.5"))
+        self.assertEqual(m._parse_clip_time(""), (None, ""))
+        for bad in ("abc", "-5", "1:75", "1:02:99"):
+            with self.assertRaises(ValueError, msg=bad):
+                m._parse_clip_time(bad)
+
+        # 2) prepare_download valida fim > inicio e bloqueia trecho em live
+        req_clip = m.prepare_download({"url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "clipStart": "0:03", "clipEnd": "0:10"})
+        self.assertEqual(req_clip["clip_start"], "00:00:03")
+        self.assertEqual(req_clip["clip_end"], "00:00:10")
+        self.assertEqual(req_clip["clip_tag"], "3s-10s")
+        with self.assertRaises(ValueError):
+            m.prepare_download({"url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "clipStart": "0:15", "clipEnd": "0:10"})
+        with self.assertRaises(ValueError):
+            m.prepare_download({"url": "https://www.youtube.com/watch?v=jNQXAC9IVRw", "live": True, "clipStart": "0:05"})
+
+        # 3) Resgate parcial com FFmpeg real: .mkv.part válido -> .mp4 reproduzível; lixo ilegível -> None (apagado)
+        st = m.ffmpeg_state()
+        if st.get("ok") and st.get("probe_path"):
+            with tempfile.TemporaryDirectory() as d:
+                mkv_part = Path(d) / "clip [abc12345].mkv.part"
+                subprocess.run([st["path"], "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x120:rate=15:duration=2",
+                                "-f", "lavfi", "-i", "sine=duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                                "-c:a", "aac", "-f", "matroska", str(mkv_part)], check=True, capture_output=True)
+                out_mp4 = m._remux_partial_to_mp4([mkv_part], Path(d) / "clip [abc12345].mp4")
+                self.assertIsNotNone(out_mp4)
+                self.assertTrue(out_mp4.exists())
+                info = m._probe_codecs(out_mp4)
+                self.assertEqual(info[0], "h264")
+                self.assertEqual(info[1], "aac")
+                self.assertGreater(info[2], 1.0)
+
+                garbage = Path(d) / "broken [abc12345].mp4.part"
+                garbage.write_bytes(b"not a valid video stream" * 200)
+                self.assertIsNone(m._remux_partial_to_mp4([garbage], Path(d) / "broken.mp4"))
+
+                # _cleanup_job_parts apaga .part deste job quando usuário escolhe Cancelar (save=False)
+                ts_part = Path(d) / "live [zz998877].mp4.part"
+                ts_part.write_bytes(b"\x47" * 4096)
+                m.JOBS["jdisc"] = {"id": "jdisc", "status": "downloading", "url": "https://www.youtube.com/watch?v=zz998877"}
+                m._cleanup_job_parts(Path(d), time.time() - 60, markers=["zz998877"], job_id="jdisc")
+                self.assertFalse(ts_part.exists())
+                m.JOBS.pop("jdisc", None)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,7 @@ assert.deepEqual(extractLinks("https://a.example/?next=https://b.example/"),["ht
 assert.deepEqual(extractLinks("Texto sem link file:///video.mp4"),[]);
 assert.equal(playlistUrl("https://youtube.com/watch?v=abc&list=xyz",false),"");
 assert.equal(playlistUrl("https://youtube.com/watch?v=abc&list=xyz",true),"https://www.youtube.com/playlist?list=xyz");
+assert.equal(playlistUrl("https://youtu.be/abc?list=xyz",true),"https://www.youtube.com/playlist?list=xyz");
 assert.equal(playlistUrl("https://youtube.com/playlist?list=xyz",false),"https://www.youtube.com/playlist?list=xyz");
 assert.equal(playlistUrl("https://cdn.example/playlist.m3u8",true),"");
 assert.equal(playlistUrl("https://cdn.example/playlist.mpd",true),"");

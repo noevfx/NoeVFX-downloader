@@ -48,12 +48,18 @@ for (const u of [
   "https://www.pinterest.com/", "https://vimeo.com/", "https://vimeo.com/categories", "https://www.dailymotion.com/",
   "https://www.twitch.tv/", "https://www.twitch.tv/directory", "https://www.twitch.tv/canal/videos",
   "https://g1.globo.com/", "https://g1.globo.com/politica/", "https://ge.globo.com/futebol/", "https://globoplay.globo.com/",
+  "https://www.youtube.com/live/", "https://www.reddit.com/", "https://www.reddit.com/r/blender/", "https://www.threads.com/", "https://bsky.app/",
 ]) assert.equal(isGenericFeedUrl(u), true, u);
 for (const u of [
   "https://www.youtube.com/watch?v=abcDEF12345", "https://www.youtube.com/shorts/abcDEF12345",
+  "https://www.youtube.com/live/abcDEF12345",
   "https://youtu.be/abcDEF12345", "https://www.linkedin.com/feed/update/urn:li:activity:7521645972955852801/",
   "https://www.linkedin.com/posts/user_x-7521645937023225856-EwUX/", "https://www.tiktok.com/@user/video/7000000000000000000",
   "https://www.instagram.com/reel/AbC123/", "https://x.com/user/status/1700000000000000000",
+  "https://x.com/i/status/1700000000000000000", "https://x.com/i/web/status/1700000000000000000", "https://x.com/i/broadcasts/1OyKAVbXyZ",
+  "https://www.facebook.com/watch/?v=1234567890",
+  "https://www.reddit.com/r/blender/comments/10d8r6p/big_buck_bunny/",
+  "https://www.threads.com/@user/post/AbCdEf123", "https://bsky.app/profile/user.bsky.social/post/3lxyz",
   "https://www.pinterest.com/pin/123456789/", "https://vimeo.com/12345678", "https://www.dailymotion.com/video/x8abcde",
   "https://www.twitch.tv/canal", "https://exemplo.com/",
   "https://g1.globo.com/politica/noticia/2026/11/15/materia-x.ghtml", "https://globoplay.globo.com/v/1234567/",

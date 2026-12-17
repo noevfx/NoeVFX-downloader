@@ -49,6 +49,8 @@ def main():
     end=video.index('      <div class="send-h">',start)
     video=video[:start]+'''      <div class="q-lbl">Qualidade do vídeo<div class="q-trilho" data-qtrack><span class="q-marca"></span><button type="button" class="q-lado ativo" data-qopt="best">Nativa</button><button type="button" class="q-lado" data-qopt="1080">1080p</button><button type="button" class="q-lado" data-qopt="720">720p</button></div><select class="q-sel" data-quality><option value="best">Nativa · Máxima disponível</option><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select></div>
       <div class="grid"><button type="button" class="opt main" data-q="selected">Baixar na pasta padrão</button><button type="button" class="opt audio-choice" data-audio>Escolher formato de áudio…</button></div>
+      <button type="button" class="clip-tgl" data-clip-tgl><span>✂ Baixar trecho (Início – Fim)</span><span>▾</span></button>
+      <div class="clip-box" data-clip-box hidden><div class="clip-grid"><label class="clip-fld"><span>Início</span><input type="text" data-clip-start value="01:15" placeholder="00:00" /></label><label class="clip-fld"><span>Fim</span><input type="text" data-clip-end value="02:00" placeholder="01:30" /></label></div><div class="clip-quick"><button type="button" data-clip-add="30">+30s</button><button type="button" data-clip-add="60">+1m</button><button type="button" data-clip-add="300">+5m</button><button type="button" class="clip-clr" data-clip-clr>Limpar</button></div></div>
 '''+video[end:]
     video=video.replace('Baixar todos os vídeos desta página','Escolher vídeos desta página…')
     if 'data-playlist-demo' not in video:

@@ -527,9 +527,9 @@ function rawReq(port, method, p, body, headers = {}) {
       const initial=root.classList.contains("c-compact")&&!q("review").open;
       q("audio").click();q("format").value="wav";q("format").dispatchEvent(new Event("change"));
       q("entries").querySelector("input").click();
-      q("viewToggle").click();
+      q("viewFull").click();
       const full=!root.classList.contains("c-compact")&&q("review").open&&saved==="full";
-      q("viewToggle").click();
+      q("viewCompact").click();
       const preserved=panel.getEntries().length===2&&panel.getEntries().filter(i=>i.selected).length===1&&q("format").value==="wav"&&saved==="compact";
       await panel.inspect("https://youtube.com/playlist?list=test");
       const playlist=q("review").open&&q("entries").querySelectorAll("input:disabled").length===1;
@@ -567,7 +567,7 @@ function rawReq(port, method, p, body, headers = {}) {
     const b = t2.get("https://www.tiktok.com/@ciclano/video/2222222222");
     info("2º vídeo", b || "não publicado");
     const rec2 = await rec();
-    check("a extensão ZEROU a lista da aba ao trocar de vídeo (RESET_TAB)", rec2.some((m) => m.type === "RESET_TAB"));
+    check("a extensão atualizou metadados ao trocar de vídeo em SPA (RESET_META/RESET_TAB)", rec2.some((m) => m.type === "RESET_META" || m.type === "RESET_TAB"));
     check("2º vídeo publicado com a URL nova", !!b && b.kind === "TikTok");
     check("miniatura do 2º vídeo é DIFERENTE da do 1º (não ficou presa na 1ª página)", !!b && !!b.th && b.th !== hashA);
     check("título acompanha a página", !!b && /Segundo/.test(b.title || ""), b && b.title);

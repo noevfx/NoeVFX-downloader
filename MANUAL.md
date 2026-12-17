@@ -23,13 +23,13 @@ No editor, abra **Janela → Extensões → Noe VFX Downloader for Editors**. Co
 
 **Na mesma página:** “Escolher vídeos desta página…” abre a seleção. **Uma lista ou playlist:** “Links e playlists…” no popup permite escolher itens, vídeo/áudio, formato e destino. **No editor:** use a mesma seleção no painel Adobe. Cada colagem vira um item; não é preciso dar Enter entre links.
 
-## Três tarefas ao mesmo tempo
+## Três tarefas ao mesmo tempo · Salvar trecho e Baixar trecho
 
-Grave **até três lives simultâneas** ou combine lives e vídeos comuns. O limite é de **três tarefas ativas no total**: por exemplo, duas lives e um vídeo baixando. Os próximos itens aguardam na fila e começam quando uma vaga é liberada. Uma live ocupa sua vaga até terminar ou você escolher **Parar e salvar**.
+Grave **até três lives simultâneas** ou combine lives e vídeos comuns. O limite é de **três tarefas ativas no total**: por exemplo, duas lives e um vídeo baixando. Os próximos itens aguardam na fila e começam quando uma vaga é liberada.
 
-No feed do YouTube, passe o mouse na miniatura e use o botão do Downloader. Quando o card já fornece o endereço da transmissão, é possível iniciar a gravação sem abrir a página do vídeo ou reproduzi-lo. Em outros sites, e quando a fonte ainda não foi identificada, pode ser necessário dar play por alguns segundos. A gravação depende do acesso à transmissão e da disponibilidade da fonte.
+**Baixar trecho (Início – Fim):** abra **✂ Baixar trecho** no menu sobre o vídeo (já preenchendo o minuto atual do player), no popup ou no painel Adobe para baixar apenas o intervalo desejado já com vídeo e áudio sincronizados.
 
-A pílula azul acompanha o download. Clique na seta para abrir os cards acima dela; clique novamente para recolher. Cada card mostra título, etapa e progresso. **Parar e salvar** encerra a captura da live e prepara o arquivo. O **X** cancela o vídeo ou item em espera. A confirmação fica no próprio card, que sai com animação enquanto a pilha se reorganiza.
+**Pilha Studio Dark Glass:** os downloads aparecem em cards de vidro escuro com cantos arredondados e borda por estado (azul baixando, âmbar convertendo H.264, verde concluído com botão **Abrir** e vermelho em erro/DRM). Clique no contador azul para expandir a lista rolável. Em qualquer download ativo (vídeo grande, stream ou live), clicar no **✕** abre a escolha **Salvar trecho** (fecha o que já foi baixado em um `.mp4` válido) ou **Cancelar** (descarta o download).
 
 [Veja os três exemplos ilustrados](https://noevfx.github.io/NoeVFX-downloader/navegador.html#simultaneos)
 

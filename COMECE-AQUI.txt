@@ -23,14 +23,18 @@ Manual ilustrado: https://noevfx.github.io/NoeVFX-downloader/instalar.html
    Para playlists e formatos de audio: abra Links e playlists no popup.
    MP3, M4A, WAV, FLAC e Opus para pasta; MP3, M4A e WAV no Adobe.
 
+   Quero so um trecho: abra "Baixar trecho (Inicio - Fim)" no menu do video
+   (ja puxa o tempo atual do player), no popup ou no painel Adobe.
+   Na pilha de downloads, clicar no X permite escolher "Salvar trecho" ou "Cancelar".
+
 A integracao Adobe exige a edicao for Editors, o componente instalado
-no editor e um projeto salvo e aberto. Reinicie o editor apos instalar.
+no editor e um projeto salvo e aberto (compativel com Premiere/AE ate 2027 e Beta). Reinicie o editor apos instalar.
 
 PACOTES:
-NoeVFX-Downloader-3.2.1.zip
-NoeVFX-Downloader-for-Editors-3.2.1.zip
+NoeVFX-Downloader-3.2.11.zip
+NoeVFX-Downloader-for-Editors-3.2.11.zip
 
-MIGRACAO PARA 3.2.1: rode o instalador por cima uma vez, inclusive
+MIGRACAO DE VERSOES ANTERIORES A 3.2.1: rode o instalador por cima uma vez, inclusive
 se voce usa 3.1.0 ou 3.1.1. Os atualizadores antigos nao reconhecem
 os nomes novos dos pacotes. Nao precisa desinstalar: preferencias
 e downloads ficam. Recarregue a extensao instalada, reinicie os

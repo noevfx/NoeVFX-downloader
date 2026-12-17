@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Service Worker v3.2.10  (noevfx.com)
+   Noe VFX Downloader — Service Worker v3.2.11  (noevfx.com)
    - Detecção persistente (sobrevive à suspensão do service worker)
    - Detecta por extensão de arquivo E pelo tipo do conteúdo (Content-Type)
    - Badge vermelho com número branco = vídeos encontrados na aba
@@ -32,13 +32,13 @@ const DEFAULT_CONFIG = {
   onboarded: false
 };
 
-const IGNORE_RE = /\/range\/prot\/|[?&](bytestart|byteend)=|\/drm\/(cenc|widevine|playready|fairplay)|(\/|[-_.])(segment|seg|frag|fragment|chunk|init)[-_\d]*\.(mp4|m4v|m4a|webm)(\?|#|$)|\.(ts|m4s|m4f|aac|vtt|srt|jpg|jpeg|png|gif|webp|avif|svg|css|js|json|woff2?|ico|txt|xml|webmanifest)(\?|#|$)|doubleclick|googlesyndication|adsystem|scorecardresearch|googletagmanager|google-analytics|adservice|pubmatic|rubiconproject/i;
+const IGNORE_RE = /\/range\/prot\/|[?&](bytestart|byteend)=|\/drm\/(cenc|widevine|playready|fairplay)|(\/|[-_.])(segment|seg|frag|fragment|chunk|init)[-_\d]*\.(mp4|m4v|m4a|webm)(\?|#|$)|\.(ts|m4s|m4f|cmfv|cmfa|cmft|aac|vtt|srt|jpg|jpeg|png|gif|webp|avif|svg|css|js|json|woff2?|ico|txt|xml|webmanifest)(\?|#|$)|doubleclick|googlesyndication|adsystem|scorecardresearch|googletagmanager|google-analytics|adservice|pubmatic|rubiconproject/i;
 
 const MEDIA_EXT_RE = /\.(m3u8|mpd|mp4|webm|m4v|mov|m4a|mkv|flv|ogv)(\?|#|$)/i;
 
-// vídeo/áudio/manifesto reconhecido pelo cabeçalho Content-Type (URLs sem extensão, inclusive via fetch/XHR)
+// vídeo/áudio/manifesto reconhecido pelo cabeçalho Content-Type (URLs sem extensão, inclusive via fetch/XHR/Worker)
 // Ignora video/mp2t isolado para não listar centenas de pedaços .ts de HLS.
-const CT_RE = /^(video\/(?!mp2t\b)|audio\/(mp4|mpeg|aac|ogg|webm|wav|x-wav|flac|x-m4a)|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i;
+const CT_RE = /^(video\/(?!mp2t\b)|audio\/(mp4|mpeg|aac|ogg|webm|wav|x-wav|flac|x-m4a|mpegurl|x-mpegurl)|application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i;
 // o YouTube é baixado pela URL da página (yt-dlp); pedaços de "videoplayback" não servem
 const SKIP_CT_HOST_RE = /(^|\.)(googlevideo\.com|youtube\.com|ytimg\.com|cdninstagram\.com|fbcdn\.net|tiktokcdn(-us|-eu)?\.com|tiktokv\.com|tiktok\.com|byteoversea\.com|ibytedtos\.com|ttwstatic\.com|tiktokw\.us|ibyteimg\.com|twimg\.com|pinimg\.com)$/i;
 // Instagram/Facebook: o vídeo vem em pedaços (video-only/audio-only, bytestart/byteend) que não tocam sozinhos.
@@ -182,6 +182,8 @@ async function hydrate(tabId) {
   if (extra.length) {
     cur.push(...extra);
     trimStreams(cur);
+    scheduleFlush(tabId);
+    scheduleBadge(tabId);
   }
 }
 
@@ -412,7 +414,7 @@ function setThumb(tabId, thumb, title) {
 }
 
 let STREAM_SEQ = 0;
-function ingestBatch(tabId, items, frameRef) {
+function ingestBatch(tabId, items, frameRef, parentRef) {
   if (tabId == null || !Array.isArray(items) || !items.length) return;
   const batch = items.slice(0, 120);
   const activeUrls = new Set(batch.filter((it) => it && (it.pri || 0) >= 2).map((it) => it.url));
@@ -422,7 +424,10 @@ function ingestBatch(tabId, items, frameRef) {
   // Insere de trás para frente: o item #0 (mais ativo/central) fica no índice 0 (topo da pilha)
   for (let i = batch.length - 1; i >= 0; i--) {
     const it = batch[i];
-    if (it) addStream(tabId, it.url, it.kind, frameRef ? { ...it, ref: frameRef } : it);
+    if (!it) continue;
+    // Se o iframe publicou a PRÓPRIA URL (ex.: player.vimeo.com/video/ID), o Referer real é o da página pai, não auto-referer
+    const ref = frameRef ? (it.url === frameRef ? (parentRef || "") : frameRef) : (it.ref || "");
+    addStream(tabId, it.url, it.kind, ref ? { ...it, ref } : it);
   }
 }
 
@@ -447,19 +452,26 @@ chrome.webRequest.onBeforeRequest.addListener(
   { urls: ["*://*/*.m3u8*", "*://*/*.mpd*", "*://*/*.mp4*", "*://*/*.webm*", "*://*/*.m4v*", "*://*/*.mov*", "*://*/*.m4a*", "*://*/*.mkv*", "*://*/*.flv*"] }
 );
 
-// 2) <video src>, fetch/XHR ou manifesto SEM extensão na URL: reconhece pelo Content-Type da resposta
+// 2) <video src>, fetch/XHR/Worker ou manifesto SEM extensão na URL: reconhece pelo Content-Type ou Content-Disposition
 chrome.webRequest.onHeadersReceived.addListener(
   (d) => {
     if (d.tabId < 0 || (d.statusCode !== 200 && d.statusCode !== 206)) return;
     let ct = "";
+    let cd = "";
     for (const h of d.responseHeaders || []) {
-      if (h.name && h.name.toLowerCase() === "content-type") { ct = h.value || ""; break; }
+      const n = h.name && h.name.toLowerCase();
+      if (n === "content-type") ct = h.value || "";
+      else if (n === "content-disposition") cd = h.value || "";
     }
-    if (!CT_RE.test(ct)) return;
+    let kind = CT_RE.test(ct) ? kindFromContentType(ct) : "";
+    if (!kind && /^application\/(octet-stream|force-download)/i.test(ct) && MEDIA_EXT_RE.test(cd)) {
+      kind = classify(cd);
+    }
+    if (!kind) return;
     try { if (SKIP_CT_HOST_RE.test(new URL(d.url).hostname)) return; } catch (_) { return; }
-    addStream(d.tabId, d.url, kindFromContentType(ct), { ct: 1, ref: refFrom(d) });
+    addStream(d.tabId, d.url, kind, { ct: 1, ref: refFrom(d) });
   },
-  { urls: ["<all_urls>"], types: ["media", "xmlhttprequest"] },
+  { urls: ["<all_urls>"], types: ["media", "xmlhttprequest", "other"] },
   ["responseHeaders"]
 );
 
@@ -711,39 +723,59 @@ function inspectJobsForTray(jobs) {
   if (changed) persistTrayState();
 }
 
-function ensureTrayPoll() {
-  if (trayTimer) return;
-  trayTimer = setInterval(async () => {
-    await hydrateTrayState();
-    if (!WATCHED_JOBS.size && !WATCHED_BATCHES.size) {
-      clearInterval(trayTimer);
-      trayTimer = null;
-      return;
-    }
-    if (WATCHED_JOBS.size) {
-      const r = await fetchJson(SERVER + "/jobs", { headers: HDRS }, 5000);
-      if (r.ok && r.data && Array.isArray(r.data.jobs)) {
-        const known = new Set(r.data.jobs.map((j) => j.id));
-        inspectJobsForTray(r.data.jobs);
-        for (const jid of [...WATCHED_JOBS]) {
-          if (!known.has(jid)) {
-            const st = await fetchJson(SERVER + "/status?id=" + encodeURIComponent(jid), { headers: HDRS }, 4000);
-            if (!st.ok || !st.data) { WATCHED_JOBS.delete(jid); persistTrayState(); }
-            else inspectJobsForTray([st.data]);
-          }
+const TRAY_ALARM = "nvf-tray-poll";
+
+async function pollTrayOnce() {
+  await hydrateTrayState();
+  if (!WATCHED_JOBS.size && !WATCHED_BATCHES.size) {
+    if (trayTimer) { clearInterval(trayTimer); trayTimer = null; }
+    try { if (chrome.alarms) chrome.alarms.clear(TRAY_ALARM); } catch (_) {}
+    return;
+  }
+  if (WATCHED_JOBS.size) {
+    const r = await fetchJson(SERVER + "/jobs", { headers: HDRS }, 5000);
+    if (r.ok && r.data && Array.isArray(r.data.jobs)) {
+      const known = new Set(r.data.jobs.map((j) => j.id));
+      inspectJobsForTray(r.data.jobs);
+      for (const jid of [...WATCHED_JOBS]) {
+        if (!known.has(jid)) {
+          const st = await fetchJson(SERVER + "/status?id=" + encodeURIComponent(jid), { headers: HDRS }, 4000);
+          if (!st.ok || !st.data) { WATCHED_JOBS.delete(jid); persistTrayState(); }
+          else inspectJobsForTray([st.data]);
         }
       }
     }
-    for (const bid of [...WATCHED_BATCHES]) {
-      const br = await fetchJson(SERVER + "/batch?id=" + encodeURIComponent(bid), { headers: HDRS }, 5000);
-      if (!br.ok || !br.data) { WATCHED_BATCHES.delete(bid); persistTrayState(); continue; }
-      for (const it of br.data.items || []) {
-        if (it && it.job_id && it.status === "done" && !it.import_app) handoffJobToTray(it.job_id);
-      }
-      if (br.data.finished) { WATCHED_BATCHES.delete(bid); persistTrayState(); }
+  }
+  for (const bid of [...WATCHED_BATCHES]) {
+    const br = await fetchJson(SERVER + "/batch?id=" + encodeURIComponent(bid), { headers: HDRS }, 5000);
+    if (!br.ok || !br.data) { WATCHED_BATCHES.delete(bid); persistTrayState(); continue; }
+    for (const it of br.data.items || []) {
+      if (it && it.job_id && it.status === "done" && !it.import_app) handoffJobToTray(it.job_id);
     }
-  }, 1400);
+    if (br.data.finished) { WATCHED_BATCHES.delete(bid); persistTrayState(); }
+  }
+  if (!WATCHED_JOBS.size && !WATCHED_BATCHES.size) {
+    if (trayTimer) { clearInterval(trayTimer); trayTimer = null; }
+    try { if (chrome.alarms) chrome.alarms.clear(TRAY_ALARM); } catch (_) {}
+  }
 }
+
+function ensureTrayPoll() {
+  // Alarme MV3 garante o handoff para a bandeja mesmo se o Service Worker hibernar em downloads longos (>30 s)
+  try {
+    if (chrome.alarms) chrome.alarms.create(TRAY_ALARM, { periodInMinutes: 0.5 });
+  } catch (_) {}
+  if (trayTimer) return;
+  trayTimer = setInterval(pollTrayOnce, 1400);
+}
+
+try {
+  if (chrome.alarms && chrome.alarms.onAlarm) {
+    chrome.alarms.onAlarm.addListener((al) => {
+      if (al && al.name === TRAY_ALARM) pollTrayOnce();
+    });
+  }
+} catch (_) {}
 
 function watchJobForTray(jobId) {
   if (!jobId) return;
@@ -759,27 +791,55 @@ function watchBatchForTray(batchId) {
   ensureTrayPoll();
 }
 
+function wakeTabPill(tabId) {
+  if (tabId == null || tabId < 0) return;
+  try {
+    chrome.tabs.sendMessage(tabId, { type: "JOBS_ACTIVE" }, { frameId: 0 }, () => { void chrome.runtime.lastError; });
+  } catch (_) {}
+}
+
 /* -------------------------------------------------------------- downloads - */
 async function startDownload(payload, sender) {
   if (!payload || !isHttp(payload.url)) return { ok: false, error: "URL inválida" };
   const cfg = await getConfig();
-  const tabId = sender && sender.tab ? sender.tab.id : undefined;
-  const pageUrl = [payload.pageUrl, sender && sender.tab ? sender.tab.url : ""].find(isHttp) || "";
+  let tabId = sender && sender.tab ? sender.tab.id : undefined;
+  if (tabId == null) {
+    try {
+      const [tb] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (tb && tb.id != null) tabId = tb.id;
+    } catch (_) {}
+  }
+  const tabUrl = (sender && sender.tab && isHttp(sender.tab.url)) ? sender.tab.url : "";
+  const pageUrl = [payload.pageUrl, tabUrl].find(isHttp) || "";
+  if (tabId != null && !MEM.has(tabId)) { MEM.set(tabId, []); await hydrate(tabId); }
   const list = tabId != null ? listOf(tabId) : [];
   const best = isHttp(payload.fallbackStream) ? payload.fallbackStream : pickBestMediaStream(list, pageUrl);
   const useCookies = payload.useCookies !== false && cfg.use_cookies !== false;
 
   const primItem = findItem(payload.url);
-  const fallbackUrl = primItem && primItem.kind === "LinkedIn" ? (isHttp(primItem.fallbackStream) ? primItem.fallbackStream : "") : (isHttp(payload.fallbackStream) ? payload.fallbackStream : (payload.url === pageUrl ? best : ""));
+  // Se o alvo for um iframe/embed diferente da página principal, ainda busca stream capturado daquele iframe/origem
+  let scopedBest = "";
+  if (!isHttp(payload.fallbackStream) && payload.url !== pageUrl) {
+    try {
+      const pOrig = new URL(payload.url).origin;
+      const scoped = list.filter((x) => x && isHttp(x.url) && x.url !== payload.url && !x.pg &&
+        ((x.ref && x.ref.startsWith(pOrig)) || new URL(x.url).origin === pOrig));
+      scopedBest = pickBestMediaStream(scoped, payload.url);
+    } catch (_) {}
+  }
+  const fallbackUrl = primItem && primItem.kind === "LinkedIn"
+    ? (isHttp(primItem.fallbackStream) ? primItem.fallbackStream : "")
+    : (isHttp(payload.fallbackStream) ? payload.fallbackStream : (payload.url === pageUrl ? best : scopedBest));
   const fbItem = fallbackUrl ? findItem(fallbackUrl) : null;
-  const cookies = useCookies ? await cookieTxt([payload.url, fallbackUrl, pageUrl]) : "";
+  const cookies = useCookies ? await cookieTxt([payload.url, fallbackUrl, pageUrl, payload.referer, tabUrl]) : "";
 
+  const itemRef = (primItem && isHttp(primItem.ref) && primItem.ref !== payload.url) ? primItem.ref : "";
   const body = {
     url: payload.url,
     fallbackStream: fallbackUrl,
-    // Referer: o do iframe que pediu aquele stream (se conhecido); senão o da página
-    referer: (primItem && primItem.ref) || (isHttp(payload.referer) ? payload.referer : pageUrl),
-    fallbackReferer: (fbItem && fbItem.ref) || "",
+    // Referer: o do iframe que pediu aquele stream (se diferente da própria URL); senão o da página/pai
+    referer: itemRef || (isHttp(payload.referer) ? payload.referer : pageUrl),
+    fallbackReferer: (fbItem && fbItem.ref) || (scopedBest ? payload.url : ""),
     userAgent: navigator.userAgent,
     quality: QUALITIES.includes(payload.quality) ? payload.quality : (cfg.default_quality || "best"),
     title: String(payload.title || (tabId != null ? PAGE_TITLE.get(tabId) : "") || "").slice(0, 300),
@@ -788,6 +848,8 @@ async function startDownload(payload, sender) {
     single: payload.single !== false
   };
   if (payload.live === true) body.live = true;   // live: gravação "infinita" — sem ela vira "Baixando 0%" eterno
+  if (typeof payload.clipStart === "string" && payload.clipStart.trim()) body.clipStart = payload.clipStart.trim().slice(0, 24);
+  if (typeof payload.clipEnd === "string" && payload.clipEnd.trim()) body.clipEnd = payload.clipEnd.trim().slice(0, 24);
   if (payload.linkedinManifest || (primItem && primItem.linkedinManifest)) body.linkedinManifest = payload.linkedinManifest || primItem.linkedinManifest;
   if (["mp3", "m4a", "wav", "flac", "opus"].includes(payload.audio_format)) body.audio_format = payload.audio_format;
   if (payload.target === "premiere" || payload.target === "aftereffects") body.target = payload.target;   // pasta do projeto aberto, em H.264
@@ -804,7 +866,10 @@ async function startDownload(payload, sender) {
   if (!r.ok || !r.data || !r.data.job_id) {
     return { ok: false, error: (r.data && r.data.error) || "Servidor local offline" };
   }
-  if (!body.target) watchJobForTray(r.data.job_id);
+  if (!body.target) {
+    watchJobForTray(r.data.job_id);
+    wakeTabPill(tabId);
+  }
   return { ok: true, job_id: r.data.job_id, duplicate: !!r.data.duplicate, output_dir: r.data.output_dir || cfg.output_dir, project: r.data.project || "" };
 }
 
@@ -852,11 +917,35 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case "DOM_MEDIA_FOUND": {
         if (ownTab == null) return { ok: false };
         if (msg.thumb) setThumb(ownTab, msg.thumb, msg.title);
-        // vindo de um iframe (player embutido): o Referer certo é o do iframe
+        // vindo de um iframe (player embutido): o Referer certo é o do iframe para sub-recursos, e o da página pai para o próprio iframe
         let frameRef = "";
-        if (sender.frameId && isHttp(sender.url)) frameRef = sender.url.slice(0, 2000);
-        if (Array.isArray(msg.items)) ingestBatch(ownTab, msg.items, frameRef);
+        let parentRef = "";
+        if (sender.frameId && isHttp(sender.url)) {
+          frameRef = sender.url.slice(0, 2000);
+          parentRef = isHttp(msg.parentRef) ? msg.parentRef.slice(0, 2000) : (sender.tab && isHttp(sender.tab.url) ? sender.tab.url.slice(0, 2000) : "");
+        }
+        if (Array.isArray(msg.items)) ingestBatch(ownTab, msg.items, frameRef, parentRef);
         return { ok: true, count: listOf(ownTab).length };
+      }
+
+      case "RELAY_TOAST": {
+        if (ownTab == null) return { ok: false };
+        return await new Promise((resolve) => {
+          try {
+            chrome.tabs.sendMessage(ownTab, {
+              type: "SHOW_TOAST",
+              text: String(msg.text || "").slice(0, 300),
+              kind: String(msg.kind || "").slice(0, 20),
+              ms: Number(msg.ms) || 4200,
+              wakeJobs: !!msg.wakeJobs
+            }, { frameId: 0 }, (r) => {
+              if (chrome.runtime.lastError || !r || !r.ok) return resolve({ ok: false });
+              resolve({ ok: true });
+            });
+          } catch (_) {
+            resolve({ ok: false });
+          }
+        });
       }
 
       case "PAGE_THUMB": {
@@ -969,10 +1058,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       case "OPEN_FOLDER": {
         try {
+          let folderPath = fromExt && typeof msg.path === "string" ? msg.path : "";
+          if (!folderPath && typeof msg.jobId === "string" && msg.jobId) {
+            // Content script pede pra abrir a pasta do job concluído: consulta o output_dir confiável no servidor
+            const st = await fetchJson(SERVER + "/status?id=" + encodeURIComponent(msg.jobId), { headers: HDRS }, 4000);
+            if (st.ok && st.data && typeof st.data.output_dir === "string") folderPath = st.data.output_dir;
+          }
           const r = await fetchJson(SERVER + "/open-folder", {
             method: "POST",
             headers: HDRS,
-            body: JSON.stringify({ path: fromExt && typeof msg.path === "string" ? msg.path : "" })
+            body: JSON.stringify({ path: folderPath })
           }, 8000);
           return { ok: r.ok, data: r.data };
         } catch (_) {
@@ -1003,6 +1098,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
 
       case "UPDATE_APPLY": {
+        if (!fromExt) return { ok: false, error: "forbidden" };
         try {
           const r = await fetchJson(SERVER + "/update/apply", { method: "POST", headers: HDRS, body: "{}" }, 180000);
           return r.ok ? { ok: true, ...r.data } : { ok: false, error: (r.data && r.data.error) || "" };
@@ -1068,10 +1164,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       case "CANCEL": {
         try {
+          const cancelBody = { id: String(msg.jobId || ""), src: String(msg.src || "") };   // origem: forense no server.log
+          if (typeof msg.save === "boolean") cancelBody.save = msg.save;
           const r = await fetchJson(SERVER + "/cancel", {
             method: "POST", headers: HDRS,
-            body: JSON.stringify({ id: String(msg.jobId || ""), src: String(msg.src || "") })   // origem: forense no server.log
-          }, 45000);                                        // live: parada gentil (q no ffmpeg) + resgate/remux podem levar alguns segundos
+            body: JSON.stringify(cancelBody)
+          }, 45000);                                        // parada gentil (q no ffmpeg) + resgate/remux podem levar alguns segundos
           return { ok: r.ok };
         } catch (_) {
           return { ok: false };

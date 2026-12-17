@@ -116,7 +116,7 @@ function rawReq(port, method, p, body, headers = {}) {
     if (!swT) throw new Error("sem service worker");
     const extId = EXT_ID;
 
-    const page = new Cdp((await targets()).find((x) => x.type === "page" && !x.url.startsWith("chrome-extension://")).webSocketDebuggerUrl); await page.ready;
+    const page = new Cdp((await targets()).find((x) => x.type === "page" && (x.url === "about:blank" || /^https?:/.test(x.url))).webSocketDebuggerUrl); await page.ready;
     for (const m of ["Page.enable", "Runtime.enable", "DOM.enable", "Performance.enable"]) await page.send(m);
     await page.send("Page.navigate", { url: `http://127.0.0.1:${fp}/` });
     await sleep(2500);
@@ -171,10 +171,10 @@ function rawReq(port, method, p, body, headers = {}) {
     const styleOf = async (sel) => {
       const n = await findNode(sel); if (!n) return null;
       const o = await page.send("DOM.resolveNode", { nodeId: n });
-      const r = await page.send("Runtime.callFunctionOn", { objectId: o.result.object.objectId, functionDeclaration: "function(){return this.style.display}", returnByValue: true });
+      const r = await page.send("Runtime.callFunctionOn", { objectId: o.result.object.objectId, functionDeclaration: "function(){return this.classList.contains('is-open') ? 'open' : (this.style.display || 'closed')}", returnByValue: true });
       return r.result.result.value;
     };
-    const panelVisible = async () => (await styleOf(".panel")) === "block";
+    const panelVisible = async () => (await styleOf(".panel")) === "open";
 
     await mouse("mouseMoved", 300, 180); await sleep(700); await mouse("mouseMoved", 320, 190); await sleep(500);
     let fab = await findNode(".fab"); const fc = fab && (await center(fab));
@@ -220,9 +220,11 @@ function rawReq(port, method, p, body, headers = {}) {
     check("ícone volta a aparecer depois do 1º download", !!fc4);
     if (fc4) {
       await click(fc4[0], fc4[1]); await sleep(600);
-      const q720 = await findNode('button.opt[data-q="720"]'); const qc = await center(q720);
+      const q720 = await findNode('button[data-qopt="720"]'); const qc = q720 && (await center(q720));
+      if (qc) { await click(qc[0], qc[1]); await sleep(200); }
+      const main2 = await findNode("button.opt.main"); const mc2 = await center(main2);
       const before2 = (await jobs()).length;
-      await click(qc[0], qc[1]);
+      await click(mc2[0], mc2[1]);
       let j2 = null;
       for (let i = 0; i < 120; i++) { await sleep(500); const js = await jobs(); if (js.length > before2 && ["done", "error"].includes(js[0].status)) { j2 = js[0]; break; } }
       check("2º download na MESMA página funciona", !!j2, j2 ? j2.status : "nenhum job novo (botão preso?)");

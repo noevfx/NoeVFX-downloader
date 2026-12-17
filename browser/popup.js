@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Popup v3.2.10 (i18n pt/en)
+   Noe VFX Downloader — Popup v3.2.11 (i18n pt/en)
    ========================================================================== */
 "use strict";
 
@@ -140,7 +140,7 @@ function groupize(list) {
   const groupKeyOf = (it) => {
     const own = globoIdOf(it);
     if (own) return "globo:" + own;
-    for (const id of gids) if (new RegExp("(^|[^\d])" + id + "([^\d]|$)").test(String(it.url).split("?")[0])) return "globo:" + id;
+    for (const id of gids) if (new RegExp("(^|[^\\d])" + id + "([^\\d]|$)").test(String(it.url).split("?")[0])) return "globo:" + id;
     return it.group || it.url;
   };
   for (const it of list) {
@@ -265,10 +265,11 @@ function render() {
     btn.addEventListener("click", () => {
       btn.disabled = true;
       btn.textContent = "…";
-      startDownload(g.best.url, "best", g.best.url, () => {
+      const q = ($("quickQuality") && $("quickQuality").value) || "best";
+      startDownload(g.best.url, q, g.best.fallbackStream || g.best.url, () => {
         btn.disabled = false;
         btn.textContent = t("download");
-      });
+      }, "", g.best.title || "");
     });
 
     const thumb = thumbNode(g.best);
@@ -337,7 +338,8 @@ async function refreshStreams(showSpinner) {
 const jobsWrap = $("jobsWrap"), jobsEl = $("jobs");
 const ACTIVE_J = new Set(["queued", "downloading", "merging", "stopping"]);
 const jobRows = new Map();
-const pendingStop = new Set();                 // ids com cancel clicado aguardando o servidor confirmar "stopping"
+const pendingStop = new Map();                 // id -> "save" | "cancel" aguardando o servidor confirmar "stopping"
+const confirmStop = new Set();                 // id com escolha inline Salvar/Cancelar aberta no popup
 
 function jobStage(j) {
   if (j.status === "queued") return t("queuedWait");
@@ -363,47 +365,69 @@ async function pollJobs() {
     .filter((j) => ACTIVE_J.has(j.status) && !j.import_app && !j.batch)
     .sort((a, b) => (a.created || 0) - (b.created || 0));
   jobsWrap.hidden = !list.length;
-  if (!list.length) { jobRows.forEach((row) => row.remove()); jobRows.clear(); pendingStop.clear(); return; }
+  if (!list.length) { jobRows.forEach((row) => row.remove()); jobRows.clear(); pendingStop.clear(); confirmStop.clear(); return; }
   const seen = new Set();
   list.forEach((j) => {
     seen.add(j.id);
-    if (pendingStop.has(j.id)) j.status = "stopping";     // cancel já clicado: não deixa o poll reverter a tela
+    const pMode = pendingStop.get(j.id);
+    if (pMode) { j.status = "stopping"; j._savePending = pMode === "save"; }
     let row = jobRows.get(j.id);
     if (!row) {
       row = document.createElement("div");
       row.className = "stream-item job-item";
-      // slots persistentes dentro de .j-stage: shimmer/pulse/dots são CSS-animation — nó criado 1x não reinicia a cada paint
-      row.innerHTML = `<div class="stream-meta"><div class="stream-name"></div><div class="stream-sub"><span class="j-stage"><span class="j-live" style="display:none"><i></i><span class="j-shim"></span></span><span class="j-txt"></span><span class="j-dots" style="display:none"><i></i><i></i><i></i></span></span></div><div class="j-bar"><i></i></div></div><button type="button" class="stream-btn j-x">✕</button>`;
-      row.querySelector(".j-x").addEventListener("click", (e) => {
-        if (!e.isTrusted) return;                     // mesmo padrão da pilula: sintético nunca cancela
-        const prev = j.status;
-        pendingStop.add(j.id);                          // segura "stopping" até o servidor confirmar
-        j.status = "stopping";
-        paint(row, j);
-        send({ type: "CANCEL", jobId: j.id, src: "popup" }).then((r) => {
+      row.innerHTML = `<div class="stream-meta"><div class="stream-name"></div><div class="stream-sub"><span class="j-stage"><span class="j-live" style="display:none"><i></i><span class="j-shim"></span></span><span class="j-txt"></span><span class="j-dots" style="display:none"><i></i><i></i><i></i></span></span></div><div class="j-bar"><i></i></div></div><div class="j-acts"><div class="j-confirm"><button type="button" class="j-save"></button><button type="button" class="j-disc"></button><button type="button" class="j-back" aria-label="Voltar">↩</button></div><button type="button" class="stream-btn j-x">✕</button></div>`;
+      const doCancel = (saveOpt) => {
+        const cur = row._job || j;
+        const prev = cur.status;
+        confirmStop.delete(cur.id);
+        pendingStop.set(cur.id, saveOpt === true ? "save" : "cancel");
+        cur.status = "stopping";
+        cur._savePending = saveOpt === true;
+        paint(row, cur);
+        send({ type: "CANCEL", jobId: cur.id, save: saveOpt, src: "popup" }).then((r) => {
           if (r && r.ok) return;
-          pendingStop.delete(j.id); j.status = prev; paint(row, j);   // falhou: devolve o botão pra tentar de novo
-          statusEl.textContent = t("cancelFail");                     // igual à pilula: avisa que não cancelou
+          pendingStop.delete(cur.id); cur.status = prev; paint(row, cur);
+          statusEl.textContent = t("cancelFail");
         });
+      };
+      row.querySelector(".j-x").addEventListener("click", (e) => {
+        if (!e.isTrusted) return;
+        const cur = row._job || j;
+        if (cur.status === "queued") { doCancel(false); return; }
+        confirmStop.clear();
+        confirmStop.add(cur.id);
+        paint(row, cur);
       });
+      row.querySelector(".j-save").addEventListener("click", (e) => { if (!e.isTrusted) return; doCancel(true); });
+      row.querySelector(".j-disc").addEventListener("click", (e) => { if (!e.isTrusted) return; doCancel(false); });
+      row.querySelector(".j-back").addEventListener("click", (e) => { if (!e.isTrusted) return; confirmStop.delete((row._job || j).id); paint(row, row._job || j); });
       jobRows.set(j.id, row);
     }
+    row._job = j;
     paint(row, j);
     jobsEl.appendChild(row);
   });
   function paint(row, j) {
     row.classList.toggle("live", !!j.live);
+    const isConf = confirmStop.has(j.id) && j.status === "downloading";
+    const conf = row.querySelector(".j-confirm");
+    conf.querySelector(".j-save").textContent = t("saveClipBtn");
+    conf.querySelector(".j-disc").textContent = t("discardBtn");
+    conf.querySelector(".j-back").title = t("keepDlTip");
+    conf.classList.toggle("on", isConf);
     const x = row.querySelector(".j-x");
-    if (j.live && j.status !== "queued") { x.textContent = t("stopSave"); x.classList.add("j-stop"); x.title = t("stopSave"); }
-    else { x.textContent = "✕"; x.classList.remove("j-stop"); x.title = t("cancel"); }
-    const stopping = j.status === "stopping" || (j.live && j.status === "merging");   // merging em live = resgate: cancelar mataria o salvamento
+    x.style.display = isConf ? "none" : "";
+    x.textContent = "✕";
+    x.title = t("saveClipBtn") + " / " + t("cancel");
+    const stopping = j.status === "stopping" || (j.live && j.status === "merging");
     x.style.pointerEvents = stopping ? "none" : "";
     x.style.opacity = stopping ? ".45" : "";
-    x.disabled = stopping;                              // pointerEvents não cobre teclado
-    row.querySelector(".stream-name").textContent = jobName(j);
+    x.disabled = stopping;
+    row.querySelector(".stream-name").textContent = (j.clip_label ? `✂ ${j.clip_label} · ` : "") + jobName(j);
     const st = row.querySelector(".j-stage");
-    const txt = st.querySelector(".j-txt"), line = jobStage(j);
-    if (j.status === "stopping") {                      // shimmer no "parando e salvando" + pontinhos do processo
+    const txt = st.querySelector(".j-txt");
+    const line = j.status === "stopping" ? t(j._savePending || /salvando/i.test(j.progress || "") || j.live ? "stoppingSave" : "canceling") : jobStage(j);
+    if (j.status === "stopping") {
       txt.classList.add("j-shim");
       if (txt.textContent !== line) { txt.textContent = line; txt.dataset.text = line; }
       st.querySelector(".j-dots").style.display = "";
@@ -412,18 +436,18 @@ async function pollJobs() {
       if (txt.textContent !== line) txt.textContent = line;
       st.querySelector(".j-dots").style.display = "none";
     }
-    const b = st.querySelector(".j-live");              // selo ● AO VIVO antes do "gravando há Xmin" — nó fixo: shimmer contínuo
+    const b = st.querySelector(".j-live");
     b.style.display = j.live ? "" : "none";
     if (j.live) {
       const sh2 = b.querySelector(".j-shim"), lb = t("liveBadge");
       if (sh2.textContent !== lb) { sh2.textContent = lb; sh2.dataset.text = lb; }
     }
-    const pct = j.live ? NaN : parseFloat(j.progress);    // live: barra de % não faz sentido
+    const pct = j.live ? NaN : parseFloat(j.progress);
     const bar = row.querySelector(".j-bar");
     bar.style.display = isFinite(pct) ? "" : "none";
     if (isFinite(pct)) bar.firstElementChild.style.width = Math.min(100, pct) + "%";
   }
-  for (const [id, row] of jobRows) if (!seen.has(id)) { row.remove(); jobRows.delete(id); pendingStop.delete(id); }
+  for (const [id, row] of jobRows) if (!seen.has(id)) { row.remove(); jobRows.delete(id); pendingStop.delete(id); confirmStop.delete(id); }
 }
 
 function setJob(jobId) {
@@ -488,7 +512,7 @@ function resolvePopupTarget(targetUrl, fallbackStream) {
   }
   return {url, fallbackStream};
 }
-async function startDownload(targetUrl, quality, fallbackStream, onDone, sendTo) {
+async function startDownload(targetUrl, quality, fallbackStream, onDone, sendTo, titleOverride) {
   const resolved = resolvePopupTarget(targetUrl, fallbackStream);
   if (!resolved) { onDone && onDone(false); return; }
   const url = resolved.url;
@@ -500,23 +524,31 @@ async function startDownload(targetUrl, quality, fallbackStream, onDone, sendTo)
   }
   statusEl.textContent = t("starting");
   let live = false;
-  try {                                            // a aba sabe se a página é uma transmissão ao vivo
-    if (currentTab && currentTab.id != null && /^https?:/i.test(currentTab.url || "")) {
+  const tabUrl = (currentTab && currentTab.url) || "";
+  const sameAsTab = !!tabUrl && url.replace(/[?#].*$/, "").replace(/\/+$/, "") === tabUrl.replace(/[?#].*$/, "").replace(/\/+$/, "");
+  try {                                            // só checa IS_LIVE da aba se o download for da própria aba (não de URL colada ou outro card)
+    if (sameAsTab && currentTab && currentTab.id != null && /^https?:/i.test(tabUrl)) {
       const r = await chrome.tabs.sendMessage(currentTab.id, { type: "IS_LIVE" }, { frameId: 0 });
       live = !!(r && r.live);
     }
   } catch (_) {}
+  const clipBody = $("clipBody");
+  const clipStart = clipBody && !clipBody.hidden && $("clipStart") ? $("clipStart").value.trim() : "";
+  const clipEnd = clipBody && !clipBody.hidden && $("clipEnd") ? $("clipEnd").value.trim() : "";
+  const matched = streams.find((x) => x.url === url);
   const res = await send({
     type: "DOWNLOAD",
     url,
     fallbackStream: fallbackStream && fallbackStream !== url ? fallbackStream : "",
-    referer: (currentTab && currentTab.url) || url,
-    title: (currentTab && currentTab.title) || "",
-    pageUrl: (currentTab && currentTab.url) || url,
+    referer: tabUrl || url,
+    title: titleOverride || (matched && matched.title) || (currentTab && currentTab.title) || "",
+    pageUrl: tabUrl || url,
     quality: quality || "best",
     target: sendTo || "",
-    live
-    ,linkedinManifest: streams.find(x => x.url === url)?.linkedinManifest
+    clipStart,
+    clipEnd,
+    live,
+    linkedinManifest: matched && matched.linkedinManifest
   });
 
   if (!res || !res.ok || !res.job_id) {
@@ -739,7 +771,7 @@ async function openCollection(seed) {
   const r = await send({type:"OPEN_COLLECTION",seed});
   if(r && r.ok) window.close();
 }
-allBtn.addEventListener("click", () => openCollection({items:groupize(streams).map(g=>({url:g.best.url,title:g.best.title||"",referer:currentTab&&currentTab.url||""})),quality:$("quickQuality").value}));
+allBtn.addEventListener("click", () => openCollection({items:groupize(streams).map(g=>({url:g.best.url,title:g.best.title||"",referer:currentTab&&currentTab.url||"",fallbackStream:g.best.fallbackStream||"",linkedinManifest:g.best.linkedinManifest})),quality:$("quickQuality").value}));
 
 cancelBtn.addEventListener("click", async (e) => {
   if (!e.isTrusted || !currentJob) return;
@@ -767,10 +799,51 @@ document.querySelectorAll("button[data-q]").forEach((btn) => {
 // edição "for Editors": envio para o Premiere/After Effects (Windows e Mac) e conversão H.264; o Noe VFX Downloader não mostra os destinos Adobe
 const EDITORS = globalThis.NVF_EDITION !== "basic";
 if (EDITORS && /Windows|Macintosh|Mac OS X/i.test(navigator.userAgent)) $("sendRow").hidden = false;
-if (!EDITORS) { const cr = $("compatRow"); if (cr) cr.hidden = true; }
+if (!EDITORS) { const cr = $("compatRow"); if (cr) cr.hidden = true; const cc = $("compatChave"); if (cc) cc.hidden = true; }
 if (EDITORS) $("edPill").hidden = false;
 $("batchBtn").addEventListener("click", () => openCollection({}));
-$("audioBtn").addEventListener("click",()=>{const rawUrl=(urlInput.value||(currentTab&&currentTab.url)||"").trim();const resolved=resolvePopupTarget(rawUrl,bestMediaFor(rawUrl));if(!resolved)return;const {url,fallbackStream}=resolved;openCollection({items:NVFCollection.playlistUrl(url,false)?undefined:[{url,title:currentTab&&currentTab.title||"",fallbackStream,linkedinManifest:streams.find(it=>it.url===url)?.linkedinManifest,referer:currentTab&&currentTab.url||url}],url:NVFCollection.playlistUrl(url,false)?url:undefined,media:"audio"});});
+$("audioBtn").addEventListener("click",()=>{const rawUrl=(urlInput.value||(currentTab&&currentTab.url)||"").trim();const resolved=resolvePopupTarget(rawUrl,bestMediaFor(rawUrl));if(!resolved)return;const {url,fallbackStream}=resolved;const cb=$("clipBody");const cs=cb&&!cb.hidden&&$("clipStart")?$("clipStart").value.trim():"";const ce=cb&&!cb.hidden&&$("clipEnd")?$("clipEnd").value.trim():"";openCollection({items:NVFCollection.playlistUrl(url,false)?undefined:[{url,title:currentTab&&currentTab.title||"",fallbackStream,linkedinManifest:streams.find(it=>it.url===url)?.linkedinManifest,referer:currentTab&&currentTab.url||url}],url:NVFCollection.playlistUrl(url,false)?url:undefined,media:"audio",clipStart:cs,clipEnd:ce});});
+
+/* ----------------------------------------------------------- trecho (Início-Fim) */
+function fmtClipSec(sec) {
+  sec = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const p = (n) => String(n).padStart(2, "0");
+  return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+}
+function parseClipSec(str) {
+  const parts = String(str || "").trim().split(":").map(Number);
+  if (!parts.length || parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return parts[0];
+}
+async function grabTabVideoTime() {
+  if (!currentTab || currentTab.id == null || !/^https?:/i.test(currentTab.url || "")) return;
+  try {
+    const r = await chrome.tabs.sendMessage(currentTab.id, { type: "VIDEO_TIME" }, { frameId: 0 });
+    if (r && r.ok && $("clipStart")) $("clipStart").value = fmtClipSec(r.currentTime);
+  } catch (_) {}
+}
+if ($("clipToggle") && $("clipBody")) {
+  $("clipToggle").addEventListener("click", () => {
+    const open = $("clipBody").hidden;
+    $("clipBody").hidden = !open;
+    $("clipToggle").classList.toggle("on", open);
+    if ($("clipCaret")) $("clipCaret").textContent = open ? "▴" : "▾";
+    if (open && $("clipStart") && !$("clipStart").value) grabTabVideoTime();
+  });
+}
+if ($("clipNowBtn")) $("clipNowBtn").addEventListener("click", grabTabVideoTime);
+if ($("clipClearBtn")) $("clipClearBtn").addEventListener("click", () => { if ($("clipStart")) $("clipStart").value = ""; if ($("clipEnd")) $("clipEnd").value = ""; });
+document.querySelectorAll("[data-clip-add]").forEach((b) => {
+  b.addEventListener("click", () => {
+    if (!$("clipStart") || !$("clipEnd")) return;
+    const base = parseClipSec($("clipStart").value || "0");
+    if (!$("clipStart").value) $("clipStart").value = fmtClipSec(base);
+    $("clipEnd").value = fmtClipSec(base + Number(b.getAttribute("data-clip-add") || 30));
+  });
+});
 $("playlistBtn").addEventListener("click",()=>{const url=(urlInput.value||(currentTab&&currentTab.url)||"").trim();openCollection({url:NVFCollection.playlistUrl(url,true),quality:$("quickQuality").value});});
 setInterval(()=>{$("playlistBtn").hidden=!NVFCollection.playlistUrl((urlInput.value||(currentTab&&currentTab.url)||"").trim(),true);},500);
 document.querySelectorAll("button[data-target]").forEach((btn) => {

@@ -1,5 +1,5 @@
 /* ============================================================================
-   Noe VFX Downloader — Content Script v3.2.10  (noevfx.com)
+   Noe VFX Downloader — Content Script v3.2.11  (noevfx.com)
    - Ícone flutuante sobre QUALQUER <video> (Shadow DOM, sem conflito)
    - Arrastável dentro da área do vídeo (posição salva por site)
    - Some sozinho após 2 s com o mouse parado
@@ -175,22 +175,50 @@
       background:rgba(16,185,129,.12); color:#34D399; border:1px solid rgba(16,185,129,.28);
     }
     .panel button.tgl.off { background:#0F0F12; color:#7A7A86; border-color:rgba(255,255,255,.08); }
+    .panel .clip-tgl {
+      all: unset; box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; gap:6px;
+      width:100%; margin-top:8px; padding:6px 9px; border-radius:8px; font-size:11px; font-weight:600; cursor:pointer;
+      background:linear-gradient(180deg, #232329 0%, #1D1D22 100%); color:#D4D4D8;
+      border:1px solid rgba(255,255,255,.075); transition:border-color .15s, color .15s;
+    }
+    .panel .clip-tgl:hover, .panel .clip-tgl.on { border-color:rgba(59,130,246,.45); color:#fff; }
+    .panel .clip-box {
+      margin-top:6px; padding:8px 9px; border-radius:9px; background:#0F1117;
+      border:1px solid rgba(59,130,246,.28); display:flex; flex-direction:column; gap:6px;
+    }
+    .panel .clip-box[hidden] { display:none; }
+    .panel .clip-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+    .panel .clip-fld { display:flex; flex-direction:column; gap:3px; font-size:10px; color:#A1A1AA; }
+    .panel .clip-fld input {
+      box-sizing:border-box; width:100%; padding:5px 7px; border-radius:6px;
+      border:1px solid rgba(255,255,255,.12); background:#181B24; color:#F4F4F6;
+      font-family:ui-monospace,Consolas,monospace; font-size:11.5px; outline:none;
+    }
+    .panel .clip-fld input:focus { border-color:#3B82F6; }
+    .panel .clip-quick { display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
+    .panel .clip-quick button {
+      all:unset; cursor:pointer; padding:2.5px 7px; border-radius:5px; font-size:10px; font-weight:600;
+      background:rgba(255,255,255,.07); color:#D4D4D8; border:1px solid rgba(255,255,255,.08);
+    }
+    .panel .clip-quick button:hover { background:rgba(59,130,246,.24); border-color:rgba(59,130,246,.45); color:#fff; }
+    .panel .clip-quick .clip-clr { margin-left:auto; color:#9CA3AF; }
+
+    /* ==================== STUDIO DARK GLASS — PILHA DE DOWNLOADS (cantos arredondados 18px) ==================== */
     .toast {
-      position: fixed; z-index: 2147483647; left: 50%; bottom: 26px; transform: translateX(-50%);
-      max-width: min(540px, 92vw); padding:11px 17px; border-radius: 999px;
-      background: #013fff; color:#fff; font-size:14px; font-weight:600;
-      box-shadow:0 10px 30px rgba(0,0,0,.55);
-      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      position: fixed; z-index: 2147483647; left: 50%; bottom: 24px; transform: translateX(-50%);
+      box-sizing: border-box; width: min(440px, calc(100vw - 24px)); min-width: 0;
+      min-height: 58px; padding: 12px 18px; border-radius: 18px;
+      background: rgba(17, 20, 29, 0.92); color: #f8fafc; font-size: 13.5px; font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%);
+      display: flex; align-items: center; justify-content: center; gap: 8px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      touch-action: none;                          /* em telas de toque o dedo arrasta a pilula, não rola a página */
-      /* transitions.dev "toast": surgir = rise + cross-blur + scale (abre no clock lento, fecha no rápido).
-         translate/scale são propriedades próprias — o transform do centro/arrasto não disputa com eles. */
+      touch-action: none;
       opacity: 0; translate: 0 var(--toast-distance); scale: var(--toast-scale); filter: blur(var(--toast-blur));
       visibility: hidden; pointer-events: none;
-      /* border-radius+padding na transição: cápsula ↔ card de jobs morfa, não corta seco */
       transition: opacity var(--toast-close) var(--toast-ease), translate var(--toast-close) var(--toast-ease),
                   scale var(--toast-close) var(--toast-ease), filter var(--toast-close) var(--toast-ease),
-                  border-radius var(--toast-close) var(--toast-ease), padding var(--toast-close) var(--toast-ease),
                   visibility 0s linear var(--toast-close);
     }
     .toast.is-open {
@@ -198,108 +226,182 @@
       visibility: visible; pointer-events: auto;
       transition: opacity var(--toast-open) var(--toast-ease), translate var(--toast-open) var(--toast-ease),
                   scale var(--toast-open) var(--toast-ease), filter var(--toast-open) var(--toast-ease),
-                  border-radius var(--toast-open) var(--toast-ease), padding var(--toast-open) var(--toast-ease),
                   visibility 0s linear 0s;
     }
-    .toast.err { border-color: rgba(255,120,120,.95); }
-    .toast.ok { border-color: rgba(120,255,190,.8); }
-    .toast.jobs { cursor:grab; }
-    .toast .j-sum { display:flex; align-items:center; gap:9px; cursor:pointer; user-select:none;
-      margin:-5px -8px; padding:5px 8px; border-radius:10px; }
-    .toast .j-sum:hover { background: rgba(255,255,255,.14); }
-    .toast .j-caret { font-size:10px; opacity:.95; transition: transform var(--acc-chevron) var(--acc-ease); flex-shrink:0; line-height:1;
-      border:1px solid rgba(255,255,255,.6); border-radius:6px; padding:4px 6px; background:rgba(255,255,255,.1); }
-    .toast.spread .j-caret { transform: rotate(180deg); }
-    .toast .j-sumtxt { flex:1; min-width:0; display:flex; align-items:center; }
-    .toast .j-sumt { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .toast .j-dot { flex-shrink:0; width:8px; height:8px; border-radius:50%; background:#ff404f;
-      margin-right:7px; animation:nvl-pulse 1.1s ease-in-out infinite; }
-    .toast .j-list { display:none; margin-top:9px; flex-direction:column; gap:8px; max-height:230px; overflow-y:auto; touch-action: pan-y;
-      transition: margin-top var(--stack-open) var(--stack-ease); }
-    .toast.open .j-list { display:flex; }
-    .toast .j-row { display:flex; align-items:center; gap:8px; font-size:13px;
-      background:#2a5cff; border:1px solid rgba(255,255,255,.18); border-radius:12px; padding:7px 10px;
-      filter:blur(0); transform-origin:50% 100%;
-      transition: transform var(--stack-open) var(--stack-ease), opacity var(--stack-open) var(--stack-ease), filter var(--stack-open) var(--stack-ease); }
-    .toast .j-cell { flex:1; min-width:0; }
-    .toast .j-name { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .toast .j-stage { font-size:12px; opacity:.92; margin-top:1px; display:flex; align-items:center; gap:5px; }
-    .toast .j-live { display:inline-flex; align-items:center; gap:4px; flex-shrink:0; color:#ff404f;
-      font-weight:800; font-size:10.5px; letter-spacing:.4px; }
-    .toast .j-live i { width:7px; height:7px; border-radius:50%; background:#ff404f;
-      animation:nvl-pulse 1.1s ease-in-out infinite; }
-    @keyframes nvl-pulse { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.35; transform:scale(.65); } }
-    .toast .j-dots { display:inline-flex; gap:3px; align-items:center; margin-left:2px; }
-    .toast .j-dots i { width:4px; height:4px; border-radius:50%; background:#fff; opacity:.25; animation:nvdots 1.2s ease-in-out infinite; }
-    .toast .j-dots i:nth-child(2) { animation-delay:.18s; }
-    .toast .j-dots i:nth-child(3) { animation-delay:.36s; }
-    @keyframes nvdots { 0%,60%,100% { opacity:.25; transform:translateY(0); } 30% { opacity:1; transform:translateY(-2px); } }
-    .toast .j-bar { height:4px; margin-top:5px; background:rgba(255,255,255,.28); border-radius:4px; overflow:hidden; }
-    .toast .j-bar i { display:block; height:100%; width:0; background:#fff; transition:width .4s ease; }
-    .toast .j-x { all:unset; cursor:pointer; flex-shrink:0; font-size:13px; font-weight:800; line-height:1;
-      padding:4px 8px; border-radius:7px; color:#fff; }
-    .toast .j-x:hover { background:rgba(255,255,255,.22); }
-    .toast .j-stop { all:unset; cursor:pointer; flex-shrink:0; font-size:12px; font-weight:800; line-height:1;
-      padding:7px 10px; border-radius:7px; background:#fff; color:#c01818; white-space:nowrap; }
-    .toast .j-stop:hover { background:rgba(255,255,255,.82); }
-    .toast .j-note { font-size:12.5px; opacity:1; margin-top:8px; display:none; }
-
-    /* O fundo da frente pertence ao mesmo elemento desde o primeiro aviso. */
-    .toast, .toast.jobs {
-      box-sizing:border-box; width:min(460px, calc(100vw - 24px)); min-width:0;
-      height:64px; padding:0 24px; border:0; border-radius:999px; background:#013fff;
-      display:flex; align-items:center; gap:8px; overflow:visible;
+    .toast.err {
+      background: rgba(44, 15, 18, 0.95);
+      border-color: rgba(248, 113, 113, 0.65);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 180, 180, 0.12);
     }
-    .toast.jobs { padding:0; isolation:isolate; }
-    .toast.refresh { width:fit-content; max-width:min(640px, calc(100vw - 24px)); height:auto;
-      min-height:64px; padding:14px 26px; white-space:normal; }
-    .toast.refresh .toast-message { max-width:100%; }
-    .toast.refresh .toast-message-text { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
-    .toast.jobs .j-row.retiring { pointer-events:none; animation:nvl-card-out var(--stack-close) var(--stack-ease) both; }
-    @keyframes nvl-card-out { to { scale:.88; opacity:0; } }
-    .toast:not(.jobs), .toast.jobs .j-note.on { justify-content:center; text-align:center; }
-    .toast-message { position:relative; display:block; min-width:0; max-width:calc(100% - 44px);
-      animation:nvl-content-in var(--stack-open) var(--stack-ease); }
-    .toast-message-text { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:20px; }
-    .toast-message .t-check { position:absolute; right:100%; top:2.5px; margin-right:6px; }
-    .toast .j-txt { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    @media(prefers-reduced-motion:reduce) { .toast-message { animation:none; } }
-    .toast.jobs .j-list { display:contents; }
+    .toast.ok {
+      background: rgba(13, 28, 22, 0.94);
+      border-color: rgba(34, 197, 94, 0.62);
+    }
+    .toast.refresh {
+      width: fit-content; max-width: min(620px, calc(100vw - 24px)); height: auto;
+      min-height: 58px; padding: 14px 20px; white-space: normal;
+    }
+    .toast.refresh .toast-message { max-width: 100%; }
+    .toast.refresh .toast-message-text { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+    .toast.jobs {
+      cursor: grab; height: 68px; min-height: 68px; padding: 0; overflow: visible;
+      background: transparent; border: 0; box-shadow: none;
+      backdrop-filter: none; -webkit-backdrop-filter: none;
+      isolation: isolate; display: block;
+    }
+    .toast-message { position: relative; display: block; min-width: 0; max-width: calc(100% - 28px);
+      animation: nvl-content-in var(--stack-open) var(--stack-ease); }
+    .toast-message-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 20px; }
+    .toast-message .t-check { position: absolute; right: 100%; top: 2.5px; margin-right: 6px; }
+    .toast.jobs .j-list {
+      position: relative; width: 100%; height: 100%;
+    }
+    .toast.jobs.spread .j-list {
+      position: absolute; left: 0; right: 0; bottom: 0; height: auto;
+      max-height: min(350px, 62vh); overflow-y: auto; overflow-x: visible;
+      display: flex; flex-direction: column-reverse; gap: 8px; padding: 4px 2px;
+      touch-action: pan-y; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.26) transparent;
+    }
+    .toast.jobs.spread.from-top .j-list {
+      bottom: auto; top: 0; flex-direction: column;
+    }
+    .toast.jobs.spread .j-list::-webkit-scrollbar { width: 5px; }
+    .toast.jobs.spread .j-list::-webkit-scrollbar-track { background: transparent; }
+    .toast.jobs.spread .j-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.26); border-radius: 99px; }
+    .toast.jobs.spread .j-list::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.42); }
+
     .toast.jobs .j-row {
-      position:absolute; inset:0; box-sizing:border-box; height:100%; padding:8px 24px;
-      background:#013fff; border:0; border-radius:999px; overflow:hidden; color:white;
-      transition:transform var(--stack-open) var(--stack-ease),opacity var(--stack-close) var(--stack-ease);
+      position: absolute; inset: 0; box-sizing: border-box; height: 100%;
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px 10px 18px; border-radius: 18px; font-size: 13px;
+      background: rgba(17, 20, 29, 0.92); color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%);
+      overflow: hidden; transform-origin: 50% 100%;
+      transition: transform var(--stack-open) var(--stack-ease), opacity var(--stack-close) var(--stack-ease),
+                  border-color 180ms ease, background 180ms ease;
     }
-    .toast.jobs .j-row[data-depth="0"] { z-index:2; }
-    .toast.jobs .j-row:not([data-depth="0"]) { opacity:0; pointer-events:none; transform:scale(.97); }
-    .toast.jobs.spread .j-row:not([data-depth="0"]) {
-      opacity:1; pointer-events:auto; transform:translateY(calc(var(--layer) * (-100% - var(--stack-spread-gap))));
+    .toast.jobs .j-row[data-state="downloading"] { border-color: rgba(56, 118, 255, 0.58); }
+    .toast.jobs .j-row[data-state="converting"] { border-color: rgba(245, 158, 11, 0.58); }
+    .toast.jobs .j-row[data-state="done"] {
+      background: rgba(13, 28, 22, 0.94); border-color: rgba(34, 197, 94, 0.62);
     }
-    .toast.jobs .j-row { display:grid; grid-template-columns:minmax(0,1fr) auto 28px;
-      column-gap:10px; padding-inline:24px 16px; }
-    .toast.jobs .j-cell { grid-column:1; grid-row:1; }
-    .toast.jobs .j-stop { grid-column:2; grid-row:1; }
-    .toast.jobs .j-x:not(.j-stop), .toast.jobs .j-sum { grid-column:3; grid-row:1; }
-    .toast.jobs:has([data-depth="1"]) [data-depth="0"] .j-x:not(.j-stop) { grid-column:2; }
-    .toast.jobs .j-sum:focus-visible { outline:0; }
-    .toast.jobs .j-sum:focus-visible .j-caret { filter:drop-shadow(0 1px 2px #001847); }
-    .toast.jobs .j-name { line-height:16px; }
-    .toast.jobs .j-stage { line-height:15px; margin-top:2px; opacity:1; }
-    .toast.jobs .j-bar { height:4px; margin-top:7px; }
-    .toast.jobs .j-sum { flex:0 0 28px; box-sizing:border-box; height:28px; margin:0; padding:0;
-      justify-content:center; background:transparent; }
-    .toast.jobs:has(.j-row[data-depth="1"]) .j-row[data-depth="0"] { padding-right:16px; }
-    .toast.jobs .j-x:not(.j-stop) { box-sizing:border-box; width:28px; padding-inline:0; text-align:center; }
-    .toast.jobs .j-caret { display:block; width:15px; height:15px; border:0; background:none; padding:0; }
-    .toast.jobs .j-sumtxt { display:none; }
-    .toast.jobs .j-stop { border-radius:999px; padding:7px 10px; }
-    .toast.jobs .j-note.on { position:absolute; inset:0; z-index:5; box-sizing:border-box; margin:0;
-      padding:0 16px; border-radius:inherit; background:#013fff; pointer-events:auto; }
-    @keyframes nvl-content-in { from {opacity:0; translate:0 4px} to {opacity:1; translate:0 0} }
-    .toast.jobs .j-row.is-enter .j-cell, .toast.jobs .j-note.on { animation:nvl-content-in var(--stack-open) var(--stack-ease); }
-    @media(prefers-reduced-motion:reduce) { .toast.jobs * { animation:none!important; transition:none!important; } }
+    .toast.jobs .j-row[data-state="error"] {
+      background: rgba(44, 15, 18, 0.95); border-color: rgba(248, 113, 113, 0.65);
+    }
+    /* Profundidade física (deck peek) quando recolhida */
+    .toast.jobs .j-row[data-depth="0"] { z-index: 4; opacity: 1; transform: translateY(0) scale(1); }
+    .toast.jobs .j-row[data-depth="1"] { z-index: 3; opacity: .78; transform: translateY(-9px) scale(.955); pointer-events: none; }
+    .toast.jobs .j-row[data-depth="2"] { z-index: 2; opacity: .45; transform: translateY(-17px) scale(.91); pointer-events: none; }
+    .toast.jobs .j-row[data-depth="3"] { z-index: 1; opacity: 0; transform: translateY(-22px) scale(.88); pointer-events: none; }
+    .toast.jobs.from-top .j-row { transform-origin: 50% 0%; }
+    .toast.jobs.from-top .j-row[data-depth="1"] { transform: translateY(9px) scale(.955); }
+    .toast.jobs.from-top .j-row[data-depth="2"] { transform: translateY(17px) scale(.91); }
+    .toast.jobs.from-top .j-row[data-depth="3"] { transform: translateY(22px) scale(.88); }
 
-    /* ---- transitions.dev "shimmer text": AO VIVO e "parando e salvando" vivos sem spinner ---- */
+    /* Pilha expandida: fluxo real rolável */
+    .toast.jobs.spread .j-row {
+      position: relative; inset: auto; height: auto; min-height: 68px; flex: 0 0 auto;
+      opacity: 1 !important; transform: none !important; pointer-events: auto !important;
+    }
+    .toast.jobs .j-row.retiring { pointer-events: none; animation: nvl-card-out var(--stack-close) var(--stack-ease) both; }
+    @keyframes nvl-card-out { to { scale: .92; opacity: 0; } }
+
+    .toast .j-cell { flex: 1; min-width: 0; }
+    .toast .j-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .toast .j-name { font-weight: 700; font-size: 13px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f8fafc; }
+    .toast .j-stage { font-size: 12px; line-height: 16px; color: rgba(226, 232, 240, 0.8); margin-top: 2px; display: flex; align-items: center; gap: 5px; }
+    .toast .j-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .toast .j-live {
+      display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+      padding: 1.5px 7px; border-radius: 999px; background: #dc2626; color: #ffffff;
+      font-weight: 800; font-size: 10.5px; letter-spacing: .35px; line-height: 1.3;
+    }
+    .toast .j-live i { width: 6px; height: 6px; border-radius: 50%; background: #ffffff; animation: nvl-pulse 1.1s ease-in-out infinite; }
+    @keyframes nvl-pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.65); } }
+    .toast .j-dots { display: inline-flex; gap: 3px; align-items: center; margin-left: 2px; }
+    .toast .j-dots i { width: 4px; height: 4px; border-radius: 50%; background: #e2e8f0; opacity: .25; animation: nvdots 1.2s ease-in-out infinite; }
+    .toast .j-dots i:nth-child(2) { animation-delay: .18s; }
+    .toast .j-dots i:nth-child(3) { animation-delay: .36s; }
+    @keyframes nvdots { 0%,60%,100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
+    .toast .j-bar { height: 4px; margin-top: 6px; background: rgba(255,255,255,.14); border-radius: 999px; overflow: hidden; }
+    .toast .j-bar i { display: block; height: 100%; width: 0; background: #3b82f6; border-radius: 999px; transition: width .35s cubic-bezier(.22,1,.36,1); }
+    .toast .j-row[data-state="converting"] .j-bar i { background: #f59e0b; }
+    .toast .j-row[data-state="done"] .j-bar i { background: #22c55e; }
+    .toast .j-bar.indet i { width: 38% !important; animation: nv-indet 1.3s cubic-bezier(.22,1,.36,1) infinite; }
+    @keyframes nv-indet { 0% { transform: translateX(-110%); } 100% { transform: translateX(300%); } }
+
+    .toast .j-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .toast .j-x {
+      all: unset; cursor: pointer; flex-shrink: 0; box-sizing: border-box;
+      width: 28px; height: 28px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; line-height: 1;
+      background: rgba(255,255,255,.09); color: #f8fafc;
+      transition: background 150ms ease, transform 150ms cubic-bezier(.22,1,.36,1);
+    }
+    .toast .j-x:hover { background: rgba(255,255,255,.2); }
+    .toast .j-open {
+      all: unset; cursor: pointer; flex-shrink: 0;
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 1;
+      background: rgba(255,255,255,.95); color: #065f46; white-space: nowrap;
+      transition: transform 120ms cubic-bezier(.22,1,.36,1), opacity 120ms;
+    }
+    .toast .j-open:hover { transform: translateY(-1px); opacity: .94; }
+    .toast .j-confirm {
+      display: none; align-items: center; gap: 5px; flex-shrink: 0;
+      animation: nv-swap-in 150ms cubic-bezier(.22,1,.36,1);
+    }
+    .toast .j-confirm.on { display: inline-flex; }
+    @keyframes nv-swap-in { from { opacity: 0; transform: translateX(6px) scale(.97); filter: blur(1.5px); } to { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); } }
+    .toast .j-save {
+      all: unset; cursor: pointer; padding: 6px 10px; border-radius: 999px;
+      background: #ffffff; color: #0b2f9e; font-size: 11.5px; font-weight: 700; line-height: 1; white-space: nowrap;
+      transition: transform 120ms ease, opacity 120ms;
+    }
+    .toast .j-save:hover { transform: translateY(-1px); opacity: .93; }
+    .toast .j-disc {
+      all: unset; cursor: pointer; padding: 6px 10px; border-radius: 999px;
+      background: rgba(239, 68, 68, 0.92); color: #ffffff; font-size: 11.5px; font-weight: 700; line-height: 1; white-space: nowrap;
+      transition: transform 120ms ease, background 120ms;
+    }
+    .toast .j-disc:hover { background: #dc2626; transform: translateY(-1px); }
+    .toast .j-back {
+      all: unset; cursor: pointer; width: 26px; height: 26px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,.1); color: #f8fafc; font-size: 12px; font-weight: 700;
+    }
+    .toast .j-back:hover { background: rgba(255,255,255,.22); }
+
+    .toast .j-sum {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      cursor: pointer; user-select: none; flex-shrink: 0;
+      height: 28px; padding: 0 10px; border-radius: 999px;
+      background: #013fff; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 1;
+      transition: background 150ms ease, transform 150ms cubic-bezier(.22,1,.36,1);
+    }
+    .toast .j-sum:hover { background: #1d56ff; }
+    .toast .j-sum:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+    .toast .j-caret { display: block; width: 13px; height: 13px; transition: transform var(--acc-chevron) var(--acc-ease); flex-shrink: 0; }
+    .toast.spread .j-caret { transform: rotate(180deg); }
+    .toast .j-sumtxt { display: none; }
+    .toast .j-cnt { font-variant-numeric: tabular-nums; }
+    .toast .j-note { display: none; }
+    .toast.jobs .j-note.on {
+      position: absolute; inset: 0; z-index: 6; box-sizing: border-box; margin: 0; padding: 0 16px;
+      border-radius: 18px; display: flex; align-items: center; justify-content: center; text-align: center;
+      background: rgba(17, 20, 29, 0.96); border: 1px solid rgba(56, 118, 255, 0.58);
+      color: #f8fafc; pointer-events: auto;
+      animation: nvl-content-in var(--stack-open) var(--stack-ease);
+    }
+    .toast.jobs.err .j-note.on { background: rgba(44, 15, 18, 0.97); border-color: rgba(248, 113, 113, 0.65); }
+    .toast.jobs.ok .j-note.on { background: rgba(13, 28, 22, 0.96); border-color: rgba(34, 197, 94, 0.62); }
+    @keyframes nvl-content-in { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
+    .toast.jobs .j-row.is-enter .j-cell { animation: nvl-content-in var(--stack-open) var(--stack-ease); }
+    @media(prefers-reduced-motion:reduce) { .toast.jobs * { animation: none !important; transition: none !important; } }
+
+    /* ---- transitions.dev "shimmer text": AO VIVO e "salvando trecho" vivos sem spinner ---- */
     .j-shim { position: relative; display: inline-block; color: var(--shimmer-base); }
     .j-shim::before {
       content: attr(data-text); position: absolute; inset: 0; pointer-events: none;
@@ -309,11 +411,11 @@
       color: transparent; -webkit-text-fill-color: transparent;
       animation: nv-shim var(--shimmer-dur) var(--shimmer-ease) infinite;
     }
-    .j-live .j-shim { --shimmer-base: #ff404f; }
+    .j-live .j-shim { --shimmer-base: #ffffff; }
     @keyframes nv-shim { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
 
     /* ---- transitions.dev "success check": o ✓ aparece desenhando quando o download fecha ---- */
-    .t-check { display:inline-block; margin-right:7px; color:#7dffb0; opacity:0; transform-origin:center; vertical-align:-2px; }
+    .t-check { display:inline-block; margin-right:7px; color:#34d399; opacity:0; transform-origin:center; vertical-align:-2px; }
     .t-check svg { display:block; overflow:visible; width:15px; height:15px; }
     .t-check svg path { stroke-dasharray:43; stroke-dashoffset:43; }
     .t-check[data-state="in"] { animation: nv-cf var(--check-dur) var(--check-ease-out) forwards, nv-cr var(--check-dur) var(--check-ease-out) forwards, nv-cb var(--check-dur) var(--check-ease-bob) forwards, nv-cbl var(--check-dur) var(--check-ease-out) forwards; }
@@ -324,16 +426,12 @@
     @keyframes nv-cbl { from { filter:blur(var(--check-blur-from)); } to { filter:blur(0); } }
     @keyframes nv-cd { to { stroke-dashoffset:0; } }
 
-    /* ---- transitions.dev "error shake": o tremor roda via WAAPI (el.animate) — o className
-       é reconstruído a cada poll e uma classe truncaria a animação no meio ---- */
-
     @media (prefers-reduced-motion: reduce) {
       .toast, .toast.is-open, .panel, .panel.is-open, .fab, .toast .j-row, .toast .j-caret, .toast .j-bar i { transition: none !important; }
-      .t-check, .t-check svg path, .j-shim::before, .j-dot, .j-live i, .j-dots i { animation: none !important; }
+      .t-check, .t-check svg path, .j-shim::before, .j-live i, .j-dots i, .j-bar.indet i { animation: none !important; }
       .t-check { opacity: 1; } .t-check svg path { stroke-dashoffset: 0; }
       .j-live i, .j-dots i { opacity: 1; }
     }
-    .toast .j-note.on { display:flex; align-items:center; }
     .fab:focus-visible, .panel button:focus-visible { outline: 2px solid #7fb0ff; outline-offset: 2px; }
   `;
 
@@ -382,6 +480,9 @@
   const FRAG_HOST_RE = /(^|\.)(cdninstagram\.com|fbcdn\.net|tiktokcdn(-us|-eu)?\.com|tiktokv\.com|tiktok\.com|byteoversea\.com|ibytedtos\.com|ttwstatic\.com|tiktokw\.us|ibyteimg\.com|twimg\.com|pinimg\.com)$/i;
   const isTT = () => /(^|\.)tiktok\.com$/.test(location.hostname);
   const isX = () => /(^|\.)(x|twitter)\.com$/.test(location.hostname);
+  const isReddit = () => /(^|\.)reddit\.com$/.test(location.hostname);
+  const isThreads = () => /(^|\.)threads\.(net|com)$/.test(location.hostname);
+  const isBsky = () => /(^|\.)bsky\.app$/.test(location.hostname);
   const fabOn = () => !state.cfg || state.cfg.fab_enabled !== false;
 
   /* -------------------------------------------------------------- mensagens */
@@ -502,7 +603,11 @@
   }
   function applyToastPos() {
     const el = state.toastEl;
-    if (!el || !state.toastPos || state.toastDragging) return;
+    if (!el) return;
+    if (!state.toastPos || state.toastDragging) {
+      el.classList.remove("from-top");
+      return;
+    }
     const w = el.offsetWidth, h = el.offsetHeight;
     const left = Math.min(Math.max(8, state.toastPos[0] * Math.max(1, innerWidth - w)), Math.max(8, innerWidth - w - 8));
     const top = Math.min(Math.max(8, state.toastPos[1] * Math.max(1, innerHeight - h)), Math.max(8, innerHeight - h - 8));
@@ -510,6 +615,7 @@
     el.style.top = `${Math.round(top)}px`;
     el.style.bottom = "auto";
     el.style.transform = "none";
+    el.classList.toggle("from-top", top < innerHeight * 0.45);
   }
   window.addEventListener("resize", applyToastPos, { passive:true });
   function onToastDown(e) {
@@ -590,6 +696,7 @@
       const box = v.closest && (v.closest("article") || v.closest('[role="dialog"]'));
       if (box) { const u = find(box); if (u) return u; }
       for (let el = v, d = 0; el && el !== document.body && d < 30; el = el.parentElement, d++) {
+        if (el.querySelectorAll && el.querySelectorAll("video").length > 1) break;
         const u = find(el);
         if (u) return u;
       }
@@ -651,10 +758,10 @@
   }
 
   /* X/Twitter: o vídeo vem em pedaços de video.twimg.com (um pedaço de 1 KB não toca). Baixa-se pelo link do TWEET
-     (/usuario/status/ID): o yt-dlp resolve, junta vídeo e áudio e pega todos os vídeos do tweet. */
-  const X_STATUS_RE = /^\/(\w{1,30})\/status\/(\d{5,})/;
+     (/usuario/status/ID, /i/status/ID, /i/web/status/ID ou /i/broadcasts/ID): o yt-dlp resolve, junta vídeo e áudio e pega todos os vídeos do tweet. */
+  const X_STATUS_RE = /^\/(?:(\w{1,30}|i\/web)\/status\/(\d{5,})|i\/broadcasts\/([\w-]{6,}))/;
   function xTweetUrl(v) {
-    const toUrl = (m) => `https://x.com/${m[1]}/status/${m[2]}`;
+    const toUrl = (m) => m[3] ? `https://x.com/i/broadcasts/${m[3]}` : `https://x.com/${m[1]}/status/${m[2]}`;
     try {
       const art = v.closest && v.closest("article");
       if (art) {
@@ -875,6 +982,102 @@
     return document.querySelectorAll("video").length === 1 ? liCanonical(location.href) : "";
   }
   const isLI = () => /(^|\.)linkedin\.com$/.test(location.hostname);
+
+  /* Reddit: <video> costuma viver dentro de Shadow DOM (<shreddit-player>) dentro de <shreddit-post permalink="...">.
+     Também captura stream v.redd.it (HLS/DASH) como fallback caso o usuário esteja deslogado. */
+  function _shadowHostChain(el) {
+    const out = [];
+    for (let cur = el, d = 0; cur && d < 32; d++) {
+      out.push(cur);
+      if (cur.parentElement) cur = cur.parentElement;
+      else if (cur.getRootNode && cur.getRootNode().host) cur = cur.getRootNode().host;
+      else break;
+    }
+    return out;
+  }
+  function redditPostUrl(v) {
+    try {
+      const chain = _shadowHostChain(v);
+      for (const el of chain) {
+        if (el.tagName && el.tagName.toLowerCase() === "shreddit-post") {
+          const perm = el.getAttribute("permalink") || el.getAttribute("content-href") || "";
+          if (/^\/r\/[^/]+\/comments\/[\w]+/i.test(perm)) return "https://www.reddit.com" + perm.split("?")[0];
+        }
+        if (el.querySelectorAll && el.querySelectorAll("video").length > 1) break;
+        const a = el.querySelector && el.querySelector('a[href*="/comments/"]');
+        if (a) {
+          const u = new URL(a.getAttribute("href"), location.href);
+          if (/(^|\.)reddit\.com$/.test(u.hostname) && /^\/r\/[^/]+\/comments\/[\w]+/i.test(u.pathname)) return "https://www.reddit.com" + u.pathname;
+        }
+      }
+      if (/^\/r\/[^/]+\/comments\/[\w]+/i.test(location.pathname)) return "https://www.reddit.com" + location.pathname;
+    } catch (_) {}
+    return "";
+  }
+  function redditTitle(v) {
+    try {
+      for (const el of _shadowHostChain(v)) {
+        if (el.tagName && el.tagName.toLowerCase() === "shreddit-post") {
+          const tt = el.getAttribute("post-title") || "";
+          if (tt) return tt.trim().slice(0, 120) + " - Reddit";
+        }
+      }
+    } catch (_) {}
+    return document.title;
+  }
+  function redditStream(v) {
+    try {
+      for (const el of _shadowHostChain(v)) {
+        if (el.tagName && el.tagName.toLowerCase() === "shreddit-player") {
+          const src = el.getAttribute("src") || "";
+          if (/^https?:\/\//i.test(src)) return src;
+        }
+      }
+    } catch (_) {}
+    return "";
+  }
+
+  /* Threads (threads.net / threads.com) e Bluesky (bsky.app): resolve o post do card sem pegar o feed. */
+  function threadsPostUrl(v) {
+    try {
+      for (let el = v, d = 0; el && el !== document.body && d < 24; el = el.parentElement, d++) {
+        if (el.querySelectorAll && el.querySelectorAll("video").length > 1) break;
+        const t = el.querySelector && el.querySelector("time");
+        const ta = t && t.closest("a");
+        const cands = [ta, ...(el.querySelectorAll ? el.querySelectorAll('a[href*="/post/"]') : [])].filter(Boolean);
+        for (const a of cands) {
+          const u = new URL(a.getAttribute("href"), location.href);
+          if (/(^|\.)threads\.(net|com)$/.test(u.hostname) && /^\/@[\w.]+\/post\/[\w-]+/i.test(u.pathname)) return u.origin + u.pathname;
+        }
+      }
+      if (/^\/@[\w.]+\/post\/[\w-]+/i.test(location.pathname)) return location.origin + location.pathname;
+    } catch (_) {}
+    return "";
+  }
+  function bskyPostUrl(v) {
+    try {
+      for (let el = v, d = 0; el && el !== document.body && d < 24; el = el.parentElement, d++) {
+        if (el.querySelectorAll && el.querySelectorAll("video").length > 1) break;
+        const cands = el.querySelectorAll ? el.querySelectorAll('a[href*="/post/"]') : [];
+        for (const a of cands) {
+          const u = new URL(a.getAttribute("href"), location.href);
+          if (/(^|\.)bsky\.app$/.test(u.hostname) && /^\/profile\/[^/]+\/post\/[\w]+/i.test(u.pathname)) return "https://bsky.app" + u.pathname;
+        }
+      }
+      if (/^\/profile\/[^/]+\/post\/[\w]+/i.test(location.pathname)) return "https://bsky.app" + location.pathname;
+    } catch (_) {}
+    return "";
+  }
+  function ytShortsTitle() {
+    try {
+      if (!isYT() || !/^\/shorts\//.test(location.pathname)) return "";
+      const active = document.querySelector("ytd-reel-video-renderer[is-active]");
+      const h = active && active.querySelector("h2, yt-formatted-string.title, .ytShortsVideoTitleViewModelShortsVideoTitle");
+      const tx = h && (h.textContent || "").replace(/\s+/g, " ").trim();
+      if (tx && tx.length > 2) return tx.slice(0, 120);
+    } catch (_) {}
+    return "";
+  }
 
   function ttPostUrl(v) {
     const toUrl = (m) => `https://www.tiktok.com/${m[1]}/video/${m[2]}`;
@@ -1097,8 +1300,11 @@
      (a classe exata varia entre layouts — checa classe e o próprio texto do selo). */
   function ytWatchLive() {
     try {
-      if (document.querySelector(".ytp-live")) return true;
-      for (const b of document.querySelectorAll('ytd-watch-metadata [class*="badge"], ytd-watch-flexy [class*="badge"], #info ytd-badge-supported-renderer, ytd-badge-supported-renderer[class*="live"], badge-shape[class*="live"]')) {
+      const mp = document.querySelector("#movie_player");
+      if (mp && mp.querySelector(".ytp-live")) return true;
+      // NUNCA varrer ytd-watch-flexy inteiro: inclui a barra lateral (#secondary) com lives recomendadas!
+      for (const b of document.querySelectorAll('ytd-watch-metadata [class*="badge"], #above-the-fold [class*="badge"], #info ytd-badge-supported-renderer')) {
+        if (b.closest && b.closest("#secondary, #related, ytd-compact-video-renderer, yt-lockup-view-model")) continue;
         const c = String(b.getAttribute && b.getAttribute("class") || "");
         if (/live/i.test(c)) return true;
         if (/^\s*(ao vivo|live|ao[- ]?vivo)\s*$/i.test(b.textContent || "")) return true;
@@ -1140,12 +1346,30 @@
       const h = u.hostname.toLowerCase();
       const p = u.pathname, seg = p.split("/")[1] || "", root = p === "/" || p === "";
       if (/(^|\.)youtu\.be$/.test(h)) return root;
-      if (/(^|\.)youtube\.com$/.test(h)) return root || /^(feed|results|gaming|music|premium|kids|playlist|playlists|hashtag|channel|user|show|live|podcasts)/i.test(seg) || seg.startsWith("@");
+      if (/(^|\.)youtube\.com$/.test(h)) return root || /^\/live\/?$/i.test(p) || /^(feed|results|gaming|music|premium|kids|playlist|playlists|hashtag|channel|user|show|podcasts)/i.test(seg) || seg.startsWith("@");
       if (/(^|\.)linkedin\.com$/.test(h)) return root || /^\/feed\/?$/i.test(p);     // /feed/update/urn:li:... já É um post
       if (/(^|\.)tiktok\.com$/.test(h)) return root || /^(foryou|following|discover|explore|search)$/i.test(seg);
       if (/(^|\.)instagram\.com$/.test(h)) return root || /^\/(explore|reels)\/?$/i.test(p);
-      if (/(^|\.)(x|twitter)\.com$/.test(h)) return root || /^(home|explore|i)$/i.test(seg);
-      if (/(^|\.)facebook\.com$/.test(h)) return root || /^\/(watch|reel|video|stories|marketplace|groups)\/?$/i.test(p);
+      if (/(^|\.)(x|twitter)\.com$/.test(h)) {
+        if (/^i$/i.test(seg)) return !/^\/i\/(?:(?:web\/)?status\/\d+|broadcasts\/[\w-]+)/i.test(p);
+        return root || /^(home|explore)$/i.test(seg);
+      }
+      if (/(^|\.)facebook\.com$/.test(h)) {
+        if (/^\/watch\/?$/i.test(p) && u.searchParams.get("v")) return false;
+        return root || /^\/(watch|reel|video|stories|marketplace|groups)\/?$/i.test(p);
+      }
+      if (/(^|\.)reddit\.com$/.test(h)) {
+        if (/\/(comments|s)\//i.test(p)) return false;
+        return root || /^(r|popular|all|best|hot|new|top|rising|explore|search)$/i.test(seg);
+      }
+      if (/(^|\.)threads\.(net|com)$/.test(h)) {
+        if (/\/post\//i.test(p)) return false;
+        return root || /^(search|activity|following|for_you)$/i.test(seg);
+      }
+      if (/(^|\.)bsky\.app$/.test(h)) {
+        if (/\/post\//i.test(p)) return false;
+        return root || /^(search|feeds|notifications|lists)$/i.test(seg);
+      }
       if (/(^|\.)pinterest\.[a-z.]+$/.test(h)) return root || /^(ideas|today|search)/i.test(seg);
       if (/(^|\.)vimeo\.com$/.test(h)) return root || /^(categories|channels|groups|feed|watch|upgrade|features|blog|ondemand)/i.test(seg);
       if (/(^|\.)dailymotion\.com$/.test(h)) return root || !/^\/video\//i.test(p);
@@ -1257,7 +1481,7 @@
     const push = (url, kind, own, title, pri) => {
       if (!url || !/^https?:/i.test(url)) return;
       if (seen.has(url)) return;
-      const pg = kind === "LinkedIn" || kind === "TikTok" || kind === "Instagram" || kind === "Facebook" || kind === "Vimeo" || kind === "Página" || kind === "X" || kind === "Pinterest";      // URL da PÁGINA do vídeo (yt-dlp)
+      const pg = kind === "LinkedIn" || kind === "TikTok" || kind === "Instagram" || kind === "Facebook" || kind === "Vimeo" || kind === "Dailymotion" || kind === "Twitch" || kind === "Loom" || kind === "Rumble" || kind === "Streamable" || kind === "Página" || kind === "X" || kind === "Pinterest" || kind === "Reddit" || kind === "Threads" || kind === "Bluesky";      // URL da PÁGINA do vídeo (yt-dlp)
       if (!pg) { try { if (FRAG_HOST_RE.test(new URL(url).hostname)) return; } catch (_) { return; } }
       seen.add(url);
       const it = { url, kind: kind || "Player", title: title || document.title };
@@ -1287,11 +1511,24 @@
     }
     if (/(^|\.)player\.vimeo\.com$/.test(location.hostname) && /^\/video\/\d+/.test(location.pathname)) {
       const v = vids.find((x) => x.getBoundingClientRect().width >= 150);
-      if (v) push(location.href, "Vimeo", frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : ""), document.title, v.paused ? 1 : 2);
+      push(location.href, "Vimeo", v ? (frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : "")) : "", document.title, v && !v.paused ? 2 : 1);
+    } else if (/(^|\.)vimeo\.com$/.test(location.hostname) && /^\/(?:(?:channels|groups)\/[^/]+\/(?:videos\/)?|album\/\d+\/video\/|video\/|showcase\/\d+\/video\/)?\d{6,}/.test(location.pathname)) {
+      const v = vids.find((x) => x.getBoundingClientRect().width >= 150);
+      push(location.href, "Vimeo", v ? (frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : "")) : "", document.title, 2);
+    } else if (/(^|\.)dailymotion\.com$/.test(location.hostname) && /^\/video\/[\w-]+/i.test(location.pathname)) {
+      push(location.href, "Dailymotion", "", document.title, 2);
+    } else if ((/(^|\.)twitch\.tv$/.test(location.hostname) && (/^\/videos\/\d+/i.test(location.pathname) || /\/clip\/[\w-]+/i.test(location.pathname))) || /^clips\.twitch\.tv$/i.test(location.hostname)) {
+      push(location.href, "Twitch", "", document.title, 2);
+    } else if (/(^|\.)loom\.com$/.test(location.hostname) && /^\/(share|embed)\/[\da-f]{16,}/i.test(location.pathname)) {
+      push(location.href, "Loom", "", document.title, 2);
+    } else if (/(^|\.)rumble\.com$/.test(location.hostname) && /^\/v[\w-]+/i.test(location.pathname)) {
+      push(location.href, "Rumble", "", document.title, 2);
+    } else if (/(^|\.)streamable\.com$/.test(location.hostname) && /^\/[\w]{4,}\/?$/i.test(location.pathname)) {
+      push(location.href, "Streamable", "", document.title, 2);
     }
     // Player com blob:/MSE ou preload="none" em site SEM tratamento próprio: registra também os metadados universais
     // (og:video / JSON-LD VideoObject) e o endereço da página como item visível.
-    if (!isLI() && !isIG() && !isTT() && !isX() && !isYT() && !isFB() && !isPin()) {
+    if (!isLI() && !isIG() && !isTT() && !isX() && !isYT() && !isFB() && !isPin() && !isReddit() && !isThreads() && !isBsky()) {
       scanMetaMedia().forEach((m) => push(m.url, m.kind));
       if (!items.some((i) => i.kind === "Rede" || i.kind === "HTML5" || i.kind === "Globo/G1" || i.kind === "Embed")) {
         const bv = vids.find((v) => {
@@ -1315,10 +1552,30 @@
         let own = frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : "");
         if (!own) {
           const c = ttThumb(u);
-          if (c === "") return;                  // buscando a miniatura: entra quando chegar
-          own = c === "-" ? "" : c;
+          own = (c && c !== "-") ? c : "";       // publica já e atualiza a miniatura quando o oEmbed chegar
         }
         push(u, "TikTok", own, document.title, idx === 0 ? 2 : 1);
+      });
+    }
+    if (isReddit()) {
+      visibleFeedVideos(vids).forEach(({ v }, idx) => {
+        const u = redditPostUrl(v), st = redditStream(v);
+        if (!u && !st) return;
+        push(u || st, "Reddit", frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : ""), redditTitle(v), idx === 0 ? 2 : 1);
+        const item = items.find((i) => i.url === (u || st));
+        if (item && u && st) item.fallbackStream = st;
+      });
+    }
+    if (isThreads()) {
+      visibleFeedVideos(vids).forEach(({ v }, idx) => {
+        const u = threadsPostUrl(v);
+        if (u) push(u, "Threads", frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : ""), document.title, idx === 0 ? 2 : 1);
+      });
+    }
+    if (isBsky()) {
+      visibleFeedVideos(vids).forEach(({ v }, idx) => {
+        const u = bskyPostUrl(v);
+        if (u) push(u, "Bluesky", frameOf(v) || (/^https?:/i.test(v.poster || "") ? v.poster : ""), document.title, idx === 0 ? 2 : 1);
       });
     }
     if (isLI()) {
@@ -1400,7 +1657,7 @@
     // Na página inicial / inscrições / busca / canal do YouTube (sem ?v=), lista os cards visíveis para baixar pelo popup.
     const yv = ytId();
     if (yv) {
-      push(`https://www.youtube.com/watch?v=${yv}`, "YouTube");
+      push(`https://www.youtube.com/watch?v=${yv}`, "YouTube", "", ytShortsTitle() || document.title, 2);
     } else if (isYT()) {
       try {
         const cards = Array.from(document.querySelectorAll(YT_CARD_SEL));
@@ -1451,7 +1708,8 @@
       state.sent.set(it.url, sigOf(it));
     });
     while (state.sent.size > 20) state.sent.delete(state.sent.keys().next().value);
-    sendMsg({ type: "DOM_MEDIA_FOUND", items: fresh, thumb, title: document.title });
+    const parentRef = (window !== window.top && /^https?:/i.test(document.referrer || "")) ? document.referrer : "";
+    sendMsg({ type: "DOM_MEDIA_FOUND", items: fresh, thumb, title: document.title, parentRef });
   }
 
   /* ------------------------------------------------------------ shadow host */
@@ -1887,6 +2145,19 @@
         </button>
         <button type="button" class="opt audio-choice" data-audio>Escolher formato de áudio…</button>
       </div>
+      <button type="button" class="clip-tgl" data-clip-tgl><span>✂ ${esc(t("clipToggle"))}</span><span>▾</span></button>
+      <div class="clip-box" data-clip-box hidden>
+        <div class="clip-grid">
+          <label class="clip-fld"><span>${esc(t("clipStartLbl"))}</span><input type="text" data-clip-start placeholder="${esc(t("clipStartPh"))}" autocomplete="off" /></label>
+          <label class="clip-fld"><span>${esc(t("clipEndLbl"))}</span><input type="text" data-clip-end placeholder="${esc(t("clipEndPh"))}" autocomplete="off" /></label>
+        </div>
+        <div class="clip-quick">
+          <button type="button" data-clip-add="30">+30s</button>
+          <button type="button" data-clip-add="60">+1m</button>
+          <button type="button" data-clip-add="300">+5m</button>
+          <button type="button" class="clip-clr" data-clip-clr>${esc(t("clipClear"))}</button>
+        </div>
+      </div>
       ${globalThis.NVF_EDITION !== "basic" && /Windows|Macintosh|Mac OS X/i.test(navigator.userAgent) ? `<div class="send-h">${t("sendTo")}</div><div class="send">
         <button type="button" class="pr" data-target="premiere" title="${esc(t("sendTip"))}"><b>Pr</b><span>${t("sendPr")}</span></button>
         <button type="button" class="ae" data-target="aftereffects" title="${esc(t("sendTip"))}"><b>Ae</b><span>${t("sendAe")}</span></button>
@@ -1899,6 +2170,53 @@
         <button type="button" class="tgl ${on ? "" : "off"}" data-toggle>${on ? t("iconOn") : t("iconOff")}</button>
       </div>
     `;
+
+    const fmtSec = (sec) => {
+      sec = Math.max(0, Math.floor(Number(sec) || 0));
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+      const p = (n) => String(n).padStart(2, "0");
+      return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
+    };
+    const parseSec = (str) => {
+      const parts = String(str || "").trim().split(":").map(Number);
+      if (!parts.length || parts.some((n) => !Number.isFinite(n) || n < 0)) return 0;
+      if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+      if (parts.length === 2) return parts[0] * 60 + parts[1];
+      return parts[0];
+    };
+    const clipTgl = state.panel.querySelector("[data-clip-tgl]");
+    const clipBox = state.panel.querySelector("[data-clip-box]");
+    const clipStartIn = state.panel.querySelector("[data-clip-start]");
+    const clipEndIn = state.panel.querySelector("[data-clip-end]");
+    const getClipRange = () => {
+      if (!clipBox || clipBox.hidden) return { clipStart: "", clipEnd: "" };
+      return { clipStart: (clipStartIn.value || "").trim(), clipEnd: (clipEndIn.value || "").trim() };
+    };
+    if (clipTgl && clipBox) {
+      clipTgl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!e.isTrusted) return;
+        clipBox.hidden = !clipBox.hidden;
+        clipTgl.classList.toggle("on", !clipBox.hidden);
+        if (!clipBox.hidden && !clipStartIn.value) {
+          const v = state.video && state.video.isConnected ? state.video : document.querySelector("video");
+          if (v && Number.isFinite(v.currentTime) && v.currentTime > 0 && v.duration !== Infinity) {
+            clipStartIn.value = fmtSec(v.currentTime);
+          }
+        }
+      });
+      clipBox.addEventListener("click", (e) => e.stopPropagation());
+      clipBox.querySelectorAll("[data-clip-add]").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const base = parseSec(clipStartIn.value || "0");
+          if (!clipStartIn.value) clipStartIn.value = fmtSec(base);
+          clipEndIn.value = fmtSec(base + Number(btn.getAttribute("data-clip-add") || 30));
+        });
+      });
+      const clrBtn = clipBox.querySelector("[data-clip-clr]");
+      if (clrBtn) clrBtn.addEventListener("click", (e) => { e.stopPropagation(); clipStartIn.value = ""; clipEndIn.value = ""; });
+    }
 
     state.panel.querySelector("[data-x]").addEventListener("click", (e) => {
       e.stopPropagation(); if (!e.isTrusted) return;
@@ -1924,7 +2242,7 @@
       syncHoverQ();
     });
     state.panel.querySelector("[data-quality]").addEventListener("click", e=>e.stopPropagation());
-    state.panel.querySelector("[data-audio]").addEventListener("click",e=>{e.stopPropagation();if(!e.isTrusted)return;closePanel();hideFab();startOne("best","",true);});
+    state.panel.querySelector("[data-audio]").addEventListener("click",e=>{e.stopPropagation();if(!e.isTrusted)return;const cr=getClipRange();closePanel();hideFab();startOne("best","",true,cr.clipStart,cr.clipEnd);});
     const playlistButton=state.panel.querySelector(".playlist-btn");
     if(playlistButton)playlistButton.addEventListener("click",e=>{e.stopPropagation();if(!e.isTrusted)return;sendMsg({type:"OPEN_COLLECTION",seed:{url:NVFCollection.playlistUrl(location.href,true)}});closePanel();});
 
@@ -1939,9 +2257,10 @@
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         if (!e.isTrusted) return;
+        const cr = getClipRange();
         closePanel();
         hideFab();
-        startOne(state.panel.querySelector("[data-quality]").value);
+        startOne(state.panel.querySelector("[data-quality]").value, "", false, cr.clipStart, cr.clipEnd);
       });
     });
 
@@ -1949,9 +2268,10 @@
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         if (!e.isTrusted) return;
+        const cr = getClipRange();
         closePanel();
         hideFab();
-        startOne(state.panel.querySelector("[data-quality]").value, b.dataset.target);
+        startOne(state.panel.querySelector("[data-quality]").value, b.dataset.target, false, cr.clipStart, cr.clipEnd);
       });
     });
 
@@ -1965,7 +2285,7 @@
       // página de vídeo comum sem playlist: manda o próprio vídeo, para a janela nunca abrir vazia.
       const pl = globalThis.NVFCollection ? NVFCollection.playlistUrl(location.href, true) : "";
       const pg = !pl && isYT() && ytId() ? location.href : "";
-      await sendMsg({type:"OPEN_COLLECTION",seed:{url:pl||pg,items:found.map(it=>({url:it.url,title:it.title||"",referer:location.href})),quality:state.panel.querySelector("[data-quality]").value}});
+      await sendMsg({type:"OPEN_COLLECTION",seed:{url:pl||pg,items:found.map(it=>({url:it.url,title:it.title||"",referer:location.href,fallbackStream:it.fallbackStream||"",linkedinManifest:it.linkedinManifest})),quality:state.panel.querySelector("[data-quality]").value}});
     }));
 
     if (state.panel.querySelector("[data-compat]")) state.panel.querySelector("[data-compat]").addEventListener("change", async (e) => {
@@ -2024,6 +2344,18 @@
     return s;
   }
   function toast(text, kind, ms) {
+    // Se estamos dentro de um iframe pequeno, delega a pílula para a página principal (nunca corta o aviso)
+    if (window !== window.top) {
+      sendMsg({ type: "RELAY_TOAST", text: String(text), kind: kind || "", ms: ms || 4200 }, 2000).then((r) => {
+        if (r && r.ok) return;
+        if (!ensureHost()) return;
+        state.notice = { text: String(text), kind: kind || "", until: ms === 0 ? Infinity : Date.now() + (ms || 4200) };
+        clearTimeout(state.toastT);
+        if (ms !== 0) state.toastT = setTimeout(renderJobs, ms || 4200);
+        renderJobs();
+      });
+      return;
+    }
     if (!ensureHost()) return;
     state.notice = { text: String(text), kind: kind || "", until: ms === 0 ? Infinity : Date.now() + (ms || 4200) };
     clearTimeout(state.toastT);
@@ -2113,10 +2445,10 @@
     }
     if (el.dataset.mode !== "jobs") {                   // monta o esqueleto do widget uma vez por sessão de jobs
       el.dataset.mode = "jobs";
-      el._note = null;                                  // note antigo não vale mais: ao voltar sem jobs, remonta do zero
-      el._noteTxt = null;                               // mesma coisa pro rodapé .j-note (remonta o ✓ junto)
+      el._note = null;
+      el._noteTxt = null;
       state.jobRows.clear();
-      el.innerHTML = `<div class="j-sum" role="button" tabindex="0"><svg class="j-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m2 11 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="j-sumtxt"><span class="j-dot" style="display:none"></span><span class="j-sumt"></span></span></div><div class="j-list t-stack"></div><div class="j-note"></div>`;
+      el.innerHTML = `<div class="j-sum" role="button" tabindex="0"><span class="j-cnt"></span><svg class="j-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 10 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="j-sumtxt"><span class="j-dot" style="display:none"></span><span class="j-sumt"></span></span></div><div class="j-list t-stack"></div><div class="j-note"></div>`;
       const sum = el.querySelector(".j-sum");
       const toggle = () => { if (state.toastMoved) return; state.jobsOpen = !state.jobsOpen; renderJobs(); };
       sum.addEventListener("click", (event) => { event.stopPropagation(); toggle(); });
@@ -2126,66 +2458,106 @@
       sum.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
     }
     const single = jobs.length === 1;
-    if (single) state.jobsOpen = false;                   // 1 job: a linha É a pilula — sem cabeçalho duplicado nem expandir
+    if (single) state.jobsOpen = false;
     el.className = "toast jobs" + (wasOpen ? " is-open" : "") + ((state.jobsOpen && !single) ? " spread" : "") + (note && note.kind ? " " + note.kind : "");
     const sum = el.querySelector(".j-sum");
-    sum.style.display = single ? "none" : "";
     sum.title = t("toggleJobs");
     sum.setAttribute("aria-label", sum.title);
     sum.setAttribute("aria-expanded", String(!single && state.jobsOpen));
-    const qd = jobs.filter(j => j.status === "queued").length;
-    const act = jobs.length - qd;
-    el.querySelector(".j-dot").style.display = jobs.some(j => j.live) ? "" : "none";   // live rolando: bolinha pulsando (nó fixo, não reinicia)
-    el.querySelector(".j-sumt").textContent = `${act ? t("runningN", act) : ""}${act && qd ? " · " : ""}${qd ? t("queuedN2", qd) : ""}`;
+    const cntEl = sum.querySelector(".j-cnt");
+    if (cntEl) cntEl.textContent = String(jobs.length);
     const list = el.querySelector(".j-list");
-    // Retire os nós encerrados antes de reordenar: o vizinho conserva seu transform inicial.
     for (const [id, row] of state.jobRows) {
-      if (!jobs.some(job => job.id === id)) { row.remove(); state.jobRows.delete(id); pendingStop.delete(id); }
+      if (!jobs.some(job => job.id === id)) { row.remove(); state.jobRows.delete(id); pendingStop.delete(id); clearConfirm(id); }
     }
     jobs.forEach((job, i) => {
-      const j = pendingStop.has(job.id) && !job.finalText ? {...job, status:"stopping"} : job;
-      //   // cancel já clicado: segura o estado até o servidor confirmar
+      const pendingMode = pendingStop.get(job.id);
+      const j = pendingMode && !job.finalText ? { ...job, status: "stopping", _savePending: pendingMode === "save" } : job;
       let row = state.jobRows.get(j.id);
       if (!row) {
         row = document.createElement("div");
-        row._enter = true;                              // banner-stacking: card novo sobe 60px ao entrar (reflow+release no fim)
-        // slots persistentes dentro de .j-stage: shimmer/pulse/dots são CSS-animation — nó criado 1x não reinicia a cada poll
-        row.innerHTML = `<div class="j-cell"><div class="j-name"></div><div class="j-stage"><span class="j-live" style="display:none"><i></i><span class="j-shim"></span></span><span class="j-txt"></span><span class="j-dots" style="display:none"><i></i><i></i><i></i></span></div><div class="j-bar"><i></i></div></div><button type="button" class="j-x">✕</button>`;
-        const armedAt = performance.now();     // guarda anti-fantasma: clique nos primeiros 400ms = linha recém-materializada sob o cursor
-        row.querySelector(".j-x").addEventListener("click", (e) => {
-          e.stopPropagation();
-          if (!e.isTrusted) return;                          // mesmo padrão dos demais botões: evento sintético nunca cancela
-          if (performance.now() - armedAt < 400) return;
-          pendingStop.add(j.id);               // marca até o servidor confirmar — o poll traz "downloading" ainda e reverteria a tela
-          setTimeout(() => { if (pendingStop.delete(j.id)) renderJobs(); }, 90000);   // trava total: solta a linha em 90s
+        row._enter = true;
+        row.innerHTML = `<div class="j-cell"><div class="j-head"><span class="j-live" style="display:none"><i></i><span class="j-shim"></span></span><div class="j-name"></div></div><div class="j-stage"><span class="j-txt"></span><span class="j-dots" style="display:none"><i></i><i></i><i></i></span></div><div class="j-bar"><i></i></div></div><div class="j-acts"><button type="button" class="j-open" style="display:none"></button><div class="j-confirm"><button type="button" class="j-save"></button><button type="button" class="j-disc"></button><button type="button" class="j-back" aria-label="Voltar">↩</button></div><button type="button" class="j-x">✕</button></div>`;
+        const armedAt = performance.now();
+        const doCancel = (saveOpt) => {
+          const cur = (state.jobs || []).find((x) => x.id === j.id) || j;
+          clearConfirm(cur.id);
+          pendingStop.set(cur.id, saveOpt === true ? "save" : "cancel");
+          setTimeout(() => { if (pendingStop.delete(cur.id)) renderJobs(); }, 90000);
           renderJobs();
-          sendMsg({ type: "CANCEL", jobId: j.id, src: "pill" }, 50000).then(async (r) => {   // ≥ timeout do background (45s): parada+resgate podem demorar
+          sendMsg({ type: "CANCEL", jobId: cur.id, save: saveOpt, src: "pill" }, 50000).then(async (r) => {
             if (r && r.ok) return;
-            while (jobsPolling) await new Promise((x) => setTimeout(x, 60));   // espera o poll em voo antes de julgar
-            await pollJobs();                  // recusado: o job pode ter acabado sozinho — reconfere a verdade
-            if (!(state.jobs || []).find((x) => x.id === j.id)) return;   // saiu da lista = já tinha terminado
-            pendingStop.delete(j.id);          // falhou de verdade: tira o "stopping" e devolve o botão pra tentar de novo
-            if (!(r && r.stale)) { row._errorUntil = Date.now() + 5000; }   // stale = contexto morto; o aviso de F5 já aparece
+            while (jobsPolling) await new Promise((x) => setTimeout(x, 60));
+            await pollJobs();
+            if (!(state.jobs || []).find((x) => x.id === cur.id)) return;
+            pendingStop.delete(cur.id);
+            if (!(r && r.stale)) { row._errorUntil = Date.now() + 5000; }
             renderJobs();
           }).catch(() => {});
+        };
+        row.querySelector(".j-x").addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!e.isTrusted) return;
+          if (performance.now() - armedAt < 350) return;
+          const cur = (state.jobs || []).find((x) => x.id === j.id) || j;
+          if (cur.finalText || ["done", "error", "canceled"].includes(cur.status)) {
+            dismissFinished(cur.id);
+            return;
+          }
+          if (cur.status === "queued") { doCancel(false); return; }
+          armConfirm(cur.id);
+          renderJobs();
         });
+        row.querySelector(".j-save").addEventListener("click", (e) => { e.stopPropagation(); if (!e.isTrusted) return; doCancel(true); });
+        row.querySelector(".j-disc").addEventListener("click", (e) => { e.stopPropagation(); if (!e.isTrusted) return; doCancel(false); });
+        row.querySelector(".j-back").addEventListener("click", (e) => { e.stopPropagation(); if (!e.isTrusted) return; clearConfirm(j.id); renderJobs(); });
+        row.querySelector(".j-open").addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (!e.isTrusted) return;
+          sendMsg({ type: "OPEN_FOLDER", jobId: j.id }, 5000);
+        });
+        row.addEventListener("pointerenter", () => { row._hovering = true; });
+        row.addEventListener("pointerleave", () => { row._hovering = false; });
         state.jobRows.set(j.id, row);
       }
+      const progLow = String(j.progress || "").toLowerCase();
+      const cardState = j.status === "error" ? "error"
+        : j.status === "done" ? "done"
+        : (j.status === "merging" || j.status === "stopping" || /convert|empacot|unindo|salvando/.test(progLow)) ? "converting"
+        : "downloading";
+      const isConfirm = confirmStop.has(j.id) && !j.finalText && ACTIVE_J.has(j.status) && j.status !== "stopping" && j.status !== "queued";
       row.className = "j-row t-stack-banner" + (j.retiring ? " retiring" : "") + (j.live ? " live" : "") + (row._enter ? " is-enter" : "");
+      row.dataset.state = cardState;
       row.style.setProperty("--layer", String(i));
       row.inert = i > 0 && !state.jobsOpen;
-      row.dataset.depth = String(i);                        // banner-stacking: frente visível, próximos espiam por cima
-      const x = row.querySelector(".j-x");     // o botão guarda a classe .j-x pra sempre — trocar className inteiro quebrava o seletor e matava o render
-      if (j.live && j.status !== "queued") { x.textContent = t("stopSave"); x.classList.add("j-stop"); x.title = t("stopSave"); }
-      else { x.textContent = "✕"; x.classList.remove("j-stop"); x.title = t("cancel"); }   // live na fila ainda não grava nada: ✕ simples
-      const stopping = j.status === "stopping" || (j.live && j.status === "merging");   // merging em live = resgate rodando: clicar mataria o salvamento
+      row.dataset.depth = String(Math.min(i, 3));
+
+      const acts = row.querySelector(".j-acts");
+      const openBtn = acts.querySelector(".j-open");
+      const confBox = acts.querySelector(".j-confirm");
+      const x = acts.querySelector(".j-x");
+      openBtn.textContent = t("openBtn");
+      openBtn.style.display = (j.status === "done" && !j.import_app) ? "" : "none";
+      confBox.querySelector(".j-save").textContent = t("saveClipBtn");
+      confBox.querySelector(".j-disc").textContent = t("discardBtn");
+      confBox.querySelector(".j-back").title = t("keepDlTip");
+      confBox.classList.toggle("on", isConfirm);
+
+      const stopping = j.status === "stopping" || (j.live && j.status === "merging");
+      x.style.display = isConfirm ? "none" : "";
+      x.textContent = "✕";
+      x.title = (j.status === "done" || j.status === "error" || j.status === "canceled") ? t("cancel") : (t("saveClipBtn") + " / " + t("cancel"));
       x.style.pointerEvents = stopping ? "none" : "";
       x.style.opacity = stopping ? ".45" : "";
-      x.disabled = stopping || !!j.finalText;                             // pointerEvents não cobre teclado (Enter/Espaço no botão focado)
-      row.querySelector(".j-name").textContent = jobName(j);
+      x.disabled = stopping;
+
+      const titleText = (j.clip_label ? `✂ ${j.clip_label} · ` : "") + jobName(j);
+      row.querySelector(".j-name").textContent = titleText;
       const st = row.querySelector(".j-stage");
-      const txt = st.querySelector(".j-txt"), line = j.finalText || (row._errorUntil > Date.now() ? t("cancelFail") : stageLine(j));
-      if (j.status === "stopping") {                    // shimmer no "parando e salvando" + pontinhos do processo
+      const txt = st.querySelector(".j-txt");
+      const stopLbl = j.status === "stopping" ? (j._savePending || /salvando/.test(progLow) || j.live ? t("stoppingSave") : t("canceling")) : "";
+      const line = j.finalText || (row._errorUntil > Date.now() ? t("cancelFail") : (stopLbl || stageLine(j)));
+      if (j.status === "stopping") {
         txt.classList.add("j-shim");
         if (txt.textContent !== line) { txt.textContent = line; txt.dataset.text = line; }
         st.querySelector(".j-dots").style.display = "";
@@ -2194,23 +2566,38 @@
         if (txt.textContent !== line) txt.textContent = line;
         st.querySelector(".j-dots").style.display = "none";
       }
-      const b = st.querySelector(".j-live");            // selo ● AO VIVO antes do "gravando há Xmin" — nó fixo: shimmer contínuo
+      const b = row.querySelector(".j-live");
       b.style.display = j.live && !j.finalText ? "" : "none";
       if (j.live) {
         const sh2 = b.querySelector(".j-shim"), lb = t("liveBadge");
         if (sh2.textContent !== lb) { sh2.textContent = lb; sh2.dataset.text = lb; }
       }
-      const pct = j.live ? NaN : parseFloat(j.progress);    // live: barra de % não faz sentido
-      row.querySelector(".j-bar").style.display = isFinite(pct) ? "" : "none";
-      if (isFinite(pct)) row.querySelector(".j-bar i").style.width = Math.min(100, pct) + "%";
-      if (i === 0 && sum.parentNode !== row) row.appendChild(sum);
-      if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);                            // reanexa na ordem da fila
-      if (row._enter) row._enter = false;   // pinta o "debaixo" 1º, solta no mesmo tick — o card sobe animado
+      const pm = String(j.progress || "").match(/(\d+(?:\.\d+)?)%/);
+      const pct = j.live ? NaN : (pm ? parseFloat(pm[1]) : NaN);
+      const barEl = row.querySelector(".j-bar");
+      const activeBar = !j.finalText && (j.status === "downloading" || j.status === "merging" || j.status === "stopping");
+      barEl.style.display = (!j.finalText && (isFinite(pct) || activeBar)) ? "" : "none";
+      barEl.classList.toggle("indet", activeBar && !isFinite(pct));
+      if (isFinite(pct)) barEl.firstElementChild.style.width = Math.min(100, pct) + "%";
+
+      if (i === 0) {
+        sum.style.display = (!single && !isConfirm) ? "" : "none";
+        if (sum.parentNode !== acts) acts.appendChild(sum);
+      }
+      if (j.status === "error" && !row._shook && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        row._shook = true;
+        row.animate([
+          { translate: "0 0" }, { translate: "-6px 0" }, { translate: "6px 0" },
+          { translate: "-4px 0" }, { translate: "4px 0" }, { translate: "0 0" }
+        ], { duration: 300, easing: "ease-in-out" });
+      }
+      if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
+      if (row._enter) row._enter = false;
     });
 
     const noteEl = el.querySelector(".j-note");
     const noteTxt = note ? note.text : null;
-    if ((el._noteTxt || null) !== noteTxt) {            // aviso mudou: remonta (o ✓ verde não repete a cada poll)
+    if ((el._noteTxt || null) !== noteTxt) {
       el._noteTxt = noteTxt;
       if (note) showToastMessage(noteEl, note);
       else noteEl.replaceChildren();
@@ -2223,25 +2610,51 @@
 
   // um poller por aba: acompanha os jobs do navegador (não os envios Adobe nem os itens de listas)
   let jobsPoll = 0, jobsMisses = 0, liveTick = 0, jobsPolling = false;
-  const pendingStop = new Set();               // ids com cancel clicado aguardando o servidor confirmar "stopping"
+  const pendingStop = new Map();               // id -> "save" | "cancel" aguardando o servidor confirmar "stopping"
+  const confirmStop = new Map();               // id -> timer de auto-fechamento da escolha inline Salvar/Cancelar
   const finishingJobs = new Map();
+  function clearConfirm(id) {
+    const tm = confirmStop.get(id);
+    if (tm) clearTimeout(tm);
+    confirmStop.delete(id);
+  }
+  function armConfirm(id) {
+    for (const k of [...confirmStop.keys()]) clearConfirm(k);
+    confirmStop.set(id, setTimeout(() => { confirmStop.delete(id); renderJobs(); }, 8000));
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && confirmStop.size) {
+      for (const k of [...confirmStop.keys()]) clearConfirm(k);
+      renderJobs();
+    }
+  }, true);
+  function dismissFinished(id) {
+    const card = finishingJobs.get(id);
+    if (!card) return;
+    card.retiring = true;
+    renderJobs();
+    const duration = parseFloat(getComputedStyle(state.toastEl).getPropertyValue("--stack-close")) || 220;
+    setTimeout(() => {
+      if (finishingJobs.get(id) !== card) return;
+      finishingJobs.delete(id);
+      state.jobs = state.jobs.filter(j => j.id !== id);
+      renderJobs();
+    }, duration);
+  }
   function finishInCard(job, text) {
     if (finishingJobs.has(job.id)) return;
-    const card = {...job, finalText:text};
+    const card = { ...job, finalText: text };
     finishingJobs.set(job.id, card);
     pendingStop.delete(job.id);
-    setTimeout(() => {
+    clearConfirm(job.id);
+    const delay = job.warning || job.status === "error" ? 7000 : (job.status === "done" ? 5500 : 2200);
+    const scheduleRetire = (ms) => setTimeout(() => {
       if (finishingJobs.get(job.id) !== card) return;
-      card.retiring = true;
-      renderJobs();
-      const duration = parseFloat(getComputedStyle(state.toastEl).getPropertyValue("--stack-close")) || 250;
-      setTimeout(() => {
-        if (finishingJobs.get(job.id) !== card) return;
-        finishingJobs.delete(job.id);
-        state.jobs = state.jobs.filter(j => j.id !== job.id);
-        renderJobs();
-      }, duration);
-    }, job.warning || job.status === "error" ? 5000 : 1500);
+      const row = state.jobRows.get(job.id);
+      if (row && row._hovering) { scheduleRetire(1500); return; }   // mouse sobre o card: segura o "Abrir"
+      dismissFinished(job.id);
+    }, ms);
+    scheduleRetire(delay);
   }
   const jobsGone = new Map();                  // id -> polls seguidos sem o job na lista (servidor reiniciou = zumbi)
   function tickLive() {                        // repinta "gravando há Xs" a cada segundo enquanto houver live ativa
@@ -2296,8 +2709,11 @@
         }
         jobsGone.delete(id);
         const fin = (kind, text, ms) => { if (state.jobs.some(job => job.id === id)) finishInCard(j, text); else toast(text, kind, ms); state.trackedJobs.delete(id); try { tr.done && tr.done(); } catch (_) {} };
-        if (j.status === "done") fin("ok", t("savedInShort", folderName(tr.folder || j.output_dir || "")) + (j.warning ? " — " + t("ffWarn") : ""), j.warning ? 9000 : 6000);
-        else if (j.status === "canceled") fin(null, t("canceledMsg"), 3500);
+        if (j.status === "done") {
+          const savedNote = j.progress && /salva|salvo/i.test(j.progress) ? j.progress + " · " + folderName(tr.folder || j.output_dir || "") : t("savedInShort", folderName(tr.folder || j.output_dir || ""));
+          fin("ok", savedNote + (j.warning ? " — " + t("ffWarn") : ""), j.warning ? 9000 : 6000);
+        }
+        else if (j.status === "canceled") fin(null, j.progress && /ilegível/i.test(j.progress) ? j.progress : t("canceledMsg"), 4000);
         else if (j.status === "error") fin("err", t("errShort", String(j.error || "-").slice(0, 90)), 7000);
       }
       for (const previous of state.jobs) {
@@ -2392,7 +2808,7 @@
     return "";
   }
 
-  async function startOne(quality, sendTo, chooseAudio) {
+  async function startOne(quality, sendTo, chooseAudio, clipStart, clipEnd) {
     const cfg = state.cfg || {};
     const page = location.href;
     const direct = isLI() ? liMedia(state.video) : (state.video ? (extractVideoSources(state.video)[0] || state.video.currentSrc || state.video.src || "") : "");
@@ -2410,10 +2826,11 @@
     const isGlobo = /(^|\.)globo\.com$/.test(location.hostname);
     const cardLive = isGlobo && !!state.video && cardIsLive(state.video);   // selo AO VIVO dentro do card do vídeo
     let globoLive = false;                            // globoplay fora de /v/id: a transmissão é live por definição
-    const igUrl = state.video ? (isLI() ? liPostUrl(state.video) : isIG() ? igPostUrl(state.video) : isTT() ? ttPostUrl(state.video) : isX() ? xTweetUrl(state.video) : isFB() ? fbVideoUrl(state.video) : isPin() ? pinFeedUrl(state.video) : "") : "";
+    const igUrl = state.video ? (isLI() ? liPostUrl(state.video) : isIG() ? igPostUrl(state.video) : isTT() ? ttPostUrl(state.video) : isX() ? xTweetUrl(state.video) : isFB() ? fbVideoUrl(state.video) : isPin() ? pinFeedUrl(state.video) : isReddit() ? redditPostUrl(state.video) : isThreads() ? threadsPostUrl(state.video) : isBsky() ? bskyPostUrl(state.video) : "") : "";
     if (igUrl) {
       primary = igUrl;
       if ((isTT() || isLI()) && /^https?:/i.test(direct)) fallback = direct;
+      else if (isReddit()) { const rs = redditStream(state.video) || (/^https?:/i.test(direct) ? direct : "") || liveStream(); if (rs) fallback = rs; }
     }
     else if (cardInfo) {
       primary = cardInfo.url;
@@ -2485,7 +2902,7 @@
     if (isPin() && !igUrl) {                 // ainda procurando o stream (ele chega em instantes): tenta de novo antes de avisar
       await new Promise((x) => setTimeout(x, 1800));
       const again = state.video ? pinFeedUrl(state.video) : "";
-      if (again) { return startOne(quality, sendTo, chooseAudio); }   // retry não pode perder o destino/áudio
+      if (again) { return startOne(quality, sendTo, chooseAudio, clipStart, clipEnd); }   // retry não pode perder o destino/áudio/trecho
       toast(/^pt/i.test(navigator.language) ? "Pinterest: não achei o link deste pin. Abra o pin (clique nele) e baixe de lá." : "Pinterest: could not find this pin's link. Open the pin (click it) and download from there.", "err", 7000);
       return;
     }
@@ -2505,7 +2922,7 @@
     }
 
     if (chooseAudio || quality === "audio") {
-      await sendMsg({type:"OPEN_COLLECTION",seed:{media:"audio",items:[{url:primary,fallbackStream:fallback,referer:page,title:(cardInfo && cardInfo.title) || document.title,linkedinManifest:isLI()?liManifest(state.video):undefined}]}});
+      await sendMsg({type:"OPEN_COLLECTION",seed:{media:"audio",clipStart:clipStart||"",clipEnd:clipEnd||"",items:[{url:primary,fallbackStream:fallback,referer:page,title:(cardInfo && cardInfo.title) || document.title,linkedinManifest:isLI()?liManifest(state.video):undefined}]}});
       return;
     }
     toast(t("starting"));
@@ -2516,10 +2933,12 @@
       url: primary,
       fallbackStream: fallback,
       referer: (window !== window.top && /^https?:/i.test(document.referrer || "")) ? document.referrer : page,
-      title: streamTitle || (igUrl && isIG() ? igTitle(state.video) : igUrl && isX() ? xTitle(state.video) : igUrl && isFB() ? fbTitle(state.video) : igUrl && isPin() ? pinTitle(igUrl, t("pinVideo")) : (cardInfo && cardInfo.title) || document.title),
+      title: streamTitle || (igUrl && isIG() ? igTitle(state.video) : igUrl && isX() ? xTitle(state.video) : igUrl && isFB() ? fbTitle(state.video) : igUrl && isPin() ? pinTitle(igUrl, t("pinVideo")) : igUrl && isReddit() ? redditTitle(state.video) : (cardInfo && cardInfo.title) || ytShortsTitle() || document.title),
       pageUrl: page,
       quality: quality || "best",
       target: sendTo || "",
+      clipStart: clipStart || "",
+      clipEnd: clipEnd || "",
       // live = sinal do MESMO alvo da URL: card clicado → selo/player daquele card; vídeo da página → selo do player.
       // pageIsLive() varre o documento: num feed com qualquer card AO VIVO, marcaria até download de VOD — não pode valer aqui.
       live: !!(globoLive || (state.video && state.video.isConnected && state.video.duration === Infinity) || (cardInfo && cardInfo.live)
@@ -2534,7 +2953,8 @@
     }
     if (res.duplicate) toast(t("dupNote"), "ok");
     else if (sendTo) toast(t("sentProject", folderName(res.output_dir || "")), "ok", 6000);
-    trackJob(res.job_id, res.output_dir || cfg.output_dir);
+    if (window === window.top) trackJob(res.job_id, res.output_dir || cfg.output_dir);
+    else sendMsg({ type: "RELAY_TOAST", text: "", wakeJobs: true }, 2000);
   }
 
   // texto de erro conforme a causa (servidor recusou a extensão x offline x outro erro)
@@ -2753,11 +3173,13 @@
     }, 300);
     loadPos();
     loadToastPos();
-    sendMsg({ type: "JOBS" }).then((r) => {             // página recarregou com download ativo: retoma a pilula sozinha
-      const js = r && r.data && Array.isArray(r.data.jobs) ? r.data.jobs : [];
-      if (js.some((j) => ACTIVE_J.has(j.status) && !j.import_app && !j.batch)) ensurePoll();
-      if (js.length) pollJobs();
-    });
+    if (window === window.top) {
+      sendMsg({ type: "JOBS" }).then((r) => {             // página recarregou com download ativo: retoma a pilula sozinha
+        const js = r && r.data && Array.isArray(r.data.jobs) ? r.data.jobs : [];
+        if (js.some((j) => ACTIVE_J.has(j.status) && !j.import_app && !j.batch)) ensurePoll();
+        if (js.length) pollJobs();
+      });
+    }
     loadCfg().then(() => {
       publish(true);
       injectYouTubeButton();
@@ -2782,8 +3204,29 @@
 
   chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
     if (!msg) return;
+    if (msg.type === "JOBS_ACTIVE") {
+      if (window === window.top) { ensurePoll(); pollJobs(); }
+      respond({ ok: true });
+      return;
+    }
+    if (msg.type === "SHOW_TOAST") {
+      if (window === window.top) {
+        if (msg.text) toast(msg.text, msg.kind || "", msg.ms || 4200);
+        if (msg.wakeJobs) { ensurePoll(); pollJobs(); }
+        respond({ ok: true });
+      } else {
+        respond({ ok: false });
+      }
+      return;
+    }
     if (msg.type === "IS_LIVE") {
       respond({ ok: true, live: pageIsLive() });
+      return;
+    }
+    if (msg.type === "VIDEO_TIME") {
+      const vids = Array.from(document.querySelectorAll("video")).filter((v) => Number.isFinite(v.currentTime) && v.duration !== Infinity);
+      const playing = vids.find((v) => !v.paused && v.currentTime > 0) || vids.find((v) => v.currentTime > 0) || vids[0];
+      respond({ ok: !!playing, currentTime: playing ? playing.currentTime : 0, duration: playing && Number.isFinite(playing.duration) ? playing.duration : 0 });
       return;
     }
     if (msg.type === "RESCAN_ALL") {

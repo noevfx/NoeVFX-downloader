@@ -12,7 +12,7 @@
   })();
   const APP = HOST === "AEFT" ? "aftereffects" : "premiere";
   const APP_NAME = APP === "aftereffects" ? "After Effects" : "Premiere Pro";
-  const VERSION = "3.2.10";
+  const VERSION = "3.2.11";
 
   function tokenPath() {
     if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || "", "NoeVFXDownloader", "server", "panel_token.txt");
@@ -30,7 +30,8 @@
       if (data) headers["Content-Length"] = data.length;
       let done = false;
       const finish = (v) => { if (!done) { done = true; resolve(v); } };
-      const req = http.request({ host: "127.0.0.1", port: 8765, path: p, method, headers, timeout: p === "/inspect" ? 100000 : 20000 }, (res) => {
+      const timeout = p === "/update/apply" ? 180000 : p === "/inspect" ? 100000 : 20000;
+      const req = http.request({ host: "127.0.0.1", port: 8765, path: p, method, headers, timeout }, (res) => {
         let buf = "";
         res.setEncoding("utf8");
         res.on("data", (c) => { buf += c; });

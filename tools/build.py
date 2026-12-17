@@ -138,7 +138,16 @@ def main():
     global WORK
     version = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
     if json.loads((ROOT / "browser/manifest.json").read_text(encoding="utf-8"))["version"] != version:
-        raise RuntimeError("version.txt e manifest precisam ter a mesma versão")
+        raise RuntimeError("version.txt e browser/manifest.json precisam ter a mesma versão")
+    if ('VERSION = "%s"' % version) not in (ROOT / "server/server.py").read_text(encoding="utf-8"):
+        raise RuntimeError("server/server.py precisa ter VERSION = %r" % version)
+    cep_xml = (ROOT / "adobe/CSXS/manifest.xml").read_text(encoding="utf-8")
+    if ('ExtensionBundleVersion="%s"' % version) not in cep_xml:
+        raise RuntimeError("adobe/CSXS/manifest.xml precisa ter ExtensionBundleVersion=%r" % version)
+    if ('const VERSION = "%s";' % version) not in (ROOT / "adobe/js/core.js").read_text(encoding="utf-8"):
+        raise RuntimeError("adobe/js/core.js precisa ter const VERSION = %r" % version)
+    if ('id="panelVer"' in (ROOT / "adobe/index.html").read_text(encoding="utf-8")) and (">v%s<" % version) not in (ROOT / "adobe/index.html").read_text(encoding="utf-8"):
+        raise RuntimeError("adobe/index.html precisa exibir v%s" % version)
     WORK = WORK / version / datetime.now(timezone.utc).strftime("compilacao-%Y%m%dT%H%M%S%fZ")
     WORK.mkdir(parents=True)
     DIST.mkdir(parents=True, exist_ok=True)

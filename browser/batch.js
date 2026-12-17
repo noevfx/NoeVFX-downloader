@@ -16,6 +16,7 @@
   NVFCollection.mount(document.getElementById("collection"),{
     api,editors:globalThis.NVF_EDITION!=="basic"&&/Windows|Macintosh|Mac OS X/i.test(navigator.userAgent),
     url:seed.url,items:seed.items,media:seed.media,quality:seed.quality,
+    clipStart:seed.clipStart,clipEnd:seed.clipEnd,
     batchId:state.collection_batch,
     saveBatch:id=>chrome.storage.local.set({collection_batch:id})
   });

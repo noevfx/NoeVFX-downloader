@@ -66,7 +66,7 @@ Abra **Noe VFX Downloader for Editors** no Premiere ou After Effects. Cole os li
 
 Também há M4A, WAV, FLAC e Opus para salvar em pasta. Para importar no Premiere/After Effects, escolha MP3, M4A ou WAV. Vídeo atual e playlist têm ações separadas; um link com vídeo + playlist não inicia a lista inteira sem sua escolha.
 
-![Playlist com seleção individual, formatos de áudio e destino](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/playlist-audio-3.2.1.png)
+![Playlist com seleção individual, formatos de áudio e destino](https://raw.githubusercontent.com/noevfx/NoeVFX-downloader/main/docs/img/playlist-audio-3.2.11.png)
 
 **Cole sem se preocupar com Enter:** cada colagem reconhecida vira um item. Uma lista com um link por linha também funciona. Depois de enviar a seleção, a fila continua no app local mesmo ao fechar a aba; reabra Links e playlists para acompanhar a última lista do perfil. Reiniciar o app ou desligar o PC interrompe a fila, sem retomada automática.
 
